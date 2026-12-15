@@ -31,7 +31,9 @@ Màu lớp theo Phụ lục V Thông tư 08/2024 (lớp 6 đổi sang xám lục
 | Sentinel-2 L1C 2026 | Kênh phổ, chỉ số mùa khô, mùa mưa, mùa vụ | Ổ máy (không lên GitHub) |
 | Sentinel-1 GRD IW 2026 | VV, VH, VH−VV (dB) hai mùa | Ổ máy |
 | Copernicus DEM GLO-30 | Độ cao, độ dốc, hướng dốc; Terrain Flattening cho S1 | Ổ máy |
-| Dynamic World 2026, ESA WorldCover 2021, JRC GFC2020, Forest Data Partnership cà phê, cao su | Chỉ để tạo nhãn tự động A, không làm đầu vào mô hình | Danh mục GEE |
+| Dynamic World 2026, ESA WorldCover 2021, JRC GFC2020, Forest Typology 2020 (Google, 6 lớp kiểu rừng), Forest Data Partnership cà phê, cao su | Chỉ để tạo nhãn tự động A, không làm đầu vào mô hình | Danh mục GEE |
+| Lô hiện trạng rừng từ [tnr.vnforest.gov.vn](https://tnr.vnforest.gov.vn/) | Lọc nhãn A lớp rừng tự nhiên, rừng trồng; mục đích sử dụng rừng (đặc dụng, phòng hộ, sản xuất) cho bước 7; so sánh với số liệu công bố hiện trạng rừng | Ổ máy và GEE asset riêng tư, không lên GitHub |
+| Bản đồ lớp phủ IUCN Việt Nam | Thêm một nguồn đồng thuận cho nhãn A; so sánh với bản đồ 2026 | Ổ máy và GEE asset; lên GitHub chỉ khi giấy phép cho phép |
 | Ranh tỉnh và 45 xã, phường (OpenStreetMap, bản tạm) | Vùng nghiên cứu (web và GEE dùng chung), hiển thị, thống kê theo xã | `docs/data/` |
 | Ảnh Esri World Imagery | Tham khảo độ phân giải cao khi giải đoán (ngày chụp không phải 2026) | Dịch vụ trực tuyến |
 
@@ -56,12 +58,14 @@ flowchart TD
   DEM["Copernicus DEM GLO-30"] --> F
   F["Bước 2: Tổ hợp đặc trưng 2026<br/>~50 kênh int16, 20 m, trên máy"]
   R["Bước 1: Ranh tỉnh, 45 xã<br/>docs/data"]
-  REF["Dynamic World, WorldCover,<br/>JRC GFC2020, FDP"]
+  REF["Dynamic World, WorldCover, JRC GFC2020,<br/>Forest Typology 2020, FDP"]
+  LOC["Lô rừng TNR,<br/>bản đồ lớp phủ IUCN VN"]
   F -->|make_tiles.py| T["Tiles ảnh 2026<br/>docs/tiles"]
   T --> W["Công cụ web"]
   R --> W
   F --> A["Bước 3a: Mẫu A tự động<br/>1.500 điểm mỗi lớp"]
   REF --> A
+  LOC -->|lọc| A
   W --> B["Bước 3b: Mẫu B giải đoán<br/>ít nhất 200 mẫu mỗi lớp"]
   R --> G
   A --> G["Bước 4: Random Forest trong GEE<br/>tách khối 5 km"]
@@ -72,18 +76,19 @@ flowchart TD
   WB --> O["Bước 6: Olofsson<br/>OA, UA, PA, diện tích CI 95%"]
   M --> O
   O --> Q["Bước 7: Quy đổi mã đất,<br/>thống kê 45 xã"]
+  LOC -->|loại rừng theo mục đích| Q
   Q --> V["Bước 8: Biên tập bản đồ VN-2000"]
 ```
 
 | Bước | Làm gì | Tệp | Trạng thái |
 | --- | --- | --- | --- |
-| 1. Ranh giới | Ranh tỉnh và 45 xã, phường từ OpenStreetMap trong `docs/data/`. Tải `ranh_tinh.geojson` lên GEE làm table asset để web và GEE dùng cùng một vùng nghiên cứu | `docs/data/`, `data/DATA_SOURCES.md` | Bản tạm xong; chờ hồ sơ địa giới chính thức |
+| 1. Ranh giới và dữ liệu địa phương | Ranh tỉnh và 45 xã, phường từ OpenStreetMap trong `docs/data/`; tải `ranh_tinh.geojson` lên GEE làm table asset để web và GEE dùng cùng một vùng nghiên cứu. Lô rừng TNR: trong QGIS thêm trường số `db_class` (4 lô rừng tự nhiên, 5 lô rừng trồng, 0 lô còn lại) theo trường nguồn gốc rừng hoặc mã trạng thái của bộ dữ liệu, rồi tải lên làm table asset riêng tư. Bản đồ IUCN: tải lên làm image asset một kênh, khai báo nodata khi tải, lập bảng quy đổi mã chú giải sang lớp 1 đến 9 | `docs/data/`, `data/DATA_SOURCES.md` | Ranh tạm xong; chờ hồ sơ địa giới chính thức. Lô TNR, IUCN: chờ chuẩn bị |
 | 2. Tổ hợp đặc trưng | Từ L1C, GRD, DEM tạo một COG ~50 kênh: phổ và chỉ số hai mùa, phân vị NDVI cả năm, tán xạ S1, địa hình (xem [Hợp đồng kênh](#hợp-đồng-kênh-của-tệp-chồng-đặc-trưng)) | `local/` | Chưa viết script |
-| 3. Lấy mẫu | **A:** điểm ảnh mà các sản phẩm tham khảo đồng thuận, cộng quy tắc ngập và độ dốc, lấy phân tầng trong GEE. **B:** giải đoán trên công cụ web. **C:** 650 điểm phân tầng theo lớp bản đồ, gán nhãn mù trên web | `gee/`, `docs/index.html`, `data/samples/` | Công cụ web xong |
+| 3. Lấy mẫu | **A:** điểm ảnh mà các sản phẩm tham khảo đồng thuận, cộng quy tắc ngập và độ dốc, lấy phân tầng trong GEE. Forest Typology tách rừng tự nhiên (nguyên sinh, tái sinh), rừng trồng, cây công nghiệp; chỉ dùng nơi lớp thắng có xác suất từ 0,5. Có lô TNR thì lớp rừng phải khớp lô (bỏ dải 20 m sát ranh lô); có bản đồ IUCN thì nhãn phải khớp bản đồ đó. **B:** giải đoán trên công cụ web. **C:** 650 điểm phân tầng theo lớp bản đồ, gán nhãn mù trên web | `gee/`, `docs/index.html`, `data/samples/` | Công cụ web xong |
 | 4. Phân loại | Random Forest 200 cây trên mẫu A và B; thí nghiệm E0 đến E7. Khối 5 km có `blk_hash` dưới 20 (~20%) là khối kiểm tra; web và GEE dùng chung công thức băm | `gee/dienbien_lulc_2026.js` | Script có, chưa chạy trên asset thật |
 | 5. Bản đồ | Phân loại toàn tỉnh; vùng dưới 12 điểm ảnh (~0,5 ha) nhận lớp phổ biến nhất trong ô 3×3; xuất COG, chỉ số và mẫu C. Độ khớp ở đây đo với nhãn A, B, chưa phải độ chính xác thật | `gee/` | Như bước 4 |
-| 6. Độ chính xác | Mẫu C đã gán nhãn và diện tích bản đồ từng lớp → OA, UA, PA, diện tích hiệu chỉnh kèm CI 95% | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
-| 7. Quy đổi, thống kê | Mã loại đất theo Thông tư 08/2024; diện tích theo 45 xã | | Chưa làm |
+| 6. Độ chính xác | Mẫu C đã gán nhãn và diện tích bản đồ từng lớp → OA, UA, PA, diện tích hiệu chỉnh kèm CI 95%. Đối chiếu diện tích rừng với số liệu công bố hiện trạng rừng (TNR) và với bản đồ IUCN; đây là so sánh, không phải độ chính xác | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
+| 7. Quy đổi, thống kê | Mã loại đất theo Thông tư 08/2024: đất rừng chia đặc dụng, phòng hộ, sản xuất theo mục đích sử dụng của lô TNR; diện tích theo 45 xã | | Chưa làm |
 | 8. Biên tập | Bản đồ VN-2000 (EPSG:9205) | | Chưa làm |
 
 ## Công cụ chọn mẫu trên web
@@ -156,7 +161,7 @@ Rồi commit `docs/tiles/` và `docs/layers.json`. Mức phóng 13 tương ứng
 
 ## Chạy GEE, đánh giá và kiểm thử
 
-1. **GEE:** tải lên làm asset: tệp chồng đặc trưng (image), `docs/data/ranh_tinh.geojson` (table), mẫu B đã xuất (table). Sửa `FEATURE_ASSET`, `PROVINCE_ASSET`, `SAMPLES_B_ASSET` ở đầu `gee/dienbien_lulc_2026.js`, chạy, rồi bấm Run các task (chỉ số, bản đồ COG, mẫu C).
+1. **GEE:** tải lên làm asset: tệp chồng đặc trưng (image), `docs/data/ranh_tinh.geojson` (table), mẫu B đã xuất (table). Tùy chọn: lô rừng TNR (table) và bản đồ IUCN (image). Sửa `FEATURE_ASSET`, `PROVINCE_ASSET`, `SAMPLES_B_ASSET`, và nếu có thì `TNR_ASSET`, `IUCN_ASSET`, `IUCN_FROM`, `IUCN_TO` ở đầu `gee/dienbien_lulc_2026.js`, chạy (bảng *Diem anh nhan A theo lop* cho biết lớp nào còn ít nhãn A sau khi lọc), rồi bấm Run các task (chỉ số, bản đồ COG, mẫu C).
 2. **Đánh giá:** gán nhãn mù mẫu C trên web, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv` (`area_by_class.csv` có cột `class`, `area_ha`).
 3. **Kiểm thử:** `pip install -r requirements.txt` rồi `python -m pytest -q`.
 
