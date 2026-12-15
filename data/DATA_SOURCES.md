@@ -9,5 +9,6 @@ Ghi mỗi lần tải: nguồn, tham số truy vấn, ngày tải, giấy phép.
 | Copernicus DEM GLO-30 | Copernicus | Địa hình, Terrain Flattening | |
 | Ranh tỉnh | Hồ sơ địa giới Sở NN&MT Điện Biên; tạm thời geoBoundaries ADM1 (`WM/geoLab/geoBoundaries/600/ADM1`) | Toàn bộ | Điện Biên không sáp nhập năm 2025 |
 | Ranh 45 xã, phường (từ 01/7/2025) | Sở NN&MT Điện Biên | Thống kê theo xã | Nghị quyết 1661/NQ-UBTVQH15 |
+| Ranh tỉnh và 45 xã, phường trên công cụ web (tạm) | OpenStreetMap qua Overture Maps, bản `2026-11-18.0`, `theme=divisions/type=division_area`, lọc `country='VN'`, `region='VN-71'`, `subtype` là `region` (tỉnh, quan hệ OSM r19571197) và `locality` (bỏ một vùng dưới 1 km² gắn nhầm tên "Tả Ló San"); tải 15/12/2026 | Hiển thị khi chọn mẫu (`docs/data/ranh_tinh.geojson`, `docs/data/ranh_xa.geojson`) | ODbL-1.0, ghi công "© OpenStreetMap contributors". Đơn giản hóa 0,00012° (khoảng 13 m; xã dùng `shapely.coverage_simplify` để giữ cạnh chung); tọa độ làm tròn 5 chữ số. Không phải hồ sơ địa giới chính thức, không dùng để tính diện tích pháp lý |
 | Dynamic World 2026, ESA WorldCover 2021, JRC GFC2020 subtypes V1, Forest Data Partnership cà phê/cao su 2023 | Danh mục Google Earth Engine | Nhãn tự động A (không làm đầu vào mô hình) | |
 | Ảnh nền Esri World Imagery | Esri | Tham khảo khi chọn mẫu | Ngày chụp không phải 2026 |

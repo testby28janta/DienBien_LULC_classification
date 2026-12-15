@@ -8,7 +8,7 @@ Bản đồ 9 lớp, 20 m, từ Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DE
 
 | Bước | Nội dung | Nơi trong repo | Trạng thái |
 | --- | --- | --- | --- |
-| 1 | Ranh giới và dữ liệu bổ trợ | `data/DATA_SOURCES.md`, `docs/data/` | Chờ ranh chính thức 45 xã |
+| 1 | Ranh giới và dữ liệu bổ trợ | `data/DATA_SOURCES.md`, `docs/data/` | Ranh tạm từ OpenStreetMap (tỉnh, 45 xã) đã có trên web; chờ ranh chính thức |
 | 2 | Tổ hợp đặc trưng 2026 trên máy từ L1C, S1, DEM | `local/` | Chưa viết script; hợp đồng kênh ở dưới |
 | 3 | Mẫu A (tự động), B (công cụ web), C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
 | 4 | Random Forest, thí nghiệm E0 đến E7, kiểm định khối 5 km | `gee/dienbien_lulc_2026.js` | Script có, chưa chạy trên asset thật |
@@ -29,7 +29,7 @@ GitHub chặn tệp trên 100 MiB, khuyến nghị repo dưới 1 GB; trang GitH
 | Bản đồ phân loại 2026 | Tiles PNG (không mất dữ liệu, giữ đúng màu lớp) | Có, `docs/tiles/lulc_2026/` | `make_tiles.py --classmap` |
 | Bản đồ phân loại 2026 bản phân tích | COG uint8 có bảng màu | Không trong repo | Đính kèm GitHub Release hoặc Zenodo |
 | Mẫu B, C | GeoJSON, CSV | Có | `data/samples/` |
-| Ranh giới | GeoJSON | Có nếu nguồn cho phép chia sẻ | `docs/data/ranh_tinh.geojson` (trang tự nạp) |
+| Ranh giới | GeoJSON | Có nếu nguồn cho phép chia sẻ | `docs/data/ranh_tinh.geojson`, `docs/data/ranh_xa.geojson` (trang tự nạp) |
 | Kết quả mỗi lần chạy | JSON, CSV | Có | `runs/<ngày>_<thí nghiệm>/` |
 
 Mức phóng 13 tương ứng khoảng 18 m mỗi điểm ảnh ở vĩ độ Điện Biên, sát độ phân giải 20 m; phóng to hơn thì trình duyệt tự kéo giãn, không cần cắt thêm. `make_tiles.py` báo dung lượng từng lớp và dừng nếu `docs/` vượt 900 MB.

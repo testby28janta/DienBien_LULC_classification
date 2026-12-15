@@ -1,0 +1,28 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "brand",
+  "axes": "light/display-condensed/chromatic-orange",
+  "hero": "none (app)",
+  "nav": "kept: sidebar beside the map",
+  "footer": "none (app)",
+  "imagery": "the map itself: boundary, mask, legend",
+  "photos": [],
+  "entry": "docs/index.html",
+  "fingerprint": "sidebar+map / set-tool-ledger-layers-import-export",
+  "sections": [
+   "work: set, tool, blind, selection",
+   "ledger: class picker with quota",
+   "layers: base, boundary, communes, grid",
+   "import",
+   "export"
+  ],
+  "signature": "the class ledger: pick a class and read its quota in one row",
+  "waived": [],
+  "prompt": "cải thiện trang web, hiện ranh giới trên bản đồ nền",
+  "date": "2026-12-15"
+ }
+]

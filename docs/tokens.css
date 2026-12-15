@@ -1,0 +1,29 @@
+:root {
+  color-scheme: light dark;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --color-error: light-dark(oklch(50% 0.19 30), oklch(76% 0.13 40)); --color-success: light-dark(oklch(50% 0.12 150), oklch(78% 0.12 150));
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-map-float: 1000; --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: light-dark(oklch(98.6% 0.004 45), oklch(16% 0.012 40));
+  --color-paper-2: light-dark(oklch(95.8% 0.007 45), oklch(20.5% 0.013 40));
+  --color-paper-3: light-dark(oklch(92% 0.009 45), oklch(25% 0.014 40));
+  --color-ink: light-dark(oklch(20% 0.012 40), oklch(93% 0.008 45));
+  --color-ink-2: light-dark(oklch(36% 0.012 40), oklch(82% 0.01 45));
+  --color-muted: light-dark(oklch(49% 0.012 40), oklch(70% 0.01 45));
+  --color-rule: light-dark(oklch(88.5% 0.008 45), oklch(31% 0.012 40));
+  --color-field: light-dark(oklch(62% 0.012 40), oklch(52% 0.012 40));
+  --color-accent: light-dark(oklch(60% 0.21 35), oklch(68% 0.2 37)); --color-accent-ink: oklch(99% 0.004 45); --color-focus: light-dark(oklch(58% 0.21 35), oklch(70% 0.2 37));
+  --color-swatch-edge: oklch(20% 0.012 40 / 0.3);
+  --shadow-float: 0 1px 2px oklch(20% 0.012 40 / 0.22);
+  /* Vẽ trên canvas của Leaflet nên dùng hex: trình duyệt cũ chưa đọc oklch trong canvas */
+  --map-bound: #fff6e0; --map-casing: #1a1410; --map-xa: #fff6e0; --map-mask: #120d0b;
+  --map-grid: #f7f3ec; --map-test: #e0301e; --map-sel: #ff4a1c; --map-edge-b: #241c18; --map-edge-c: #120d0b; --map-c-open: #8a8580;
+  --font-display: "Sofia Sans Condensed", "Arial Narrow", ui-sans-serif, sans-serif; --font-body: "Instrument Sans", ui-sans-serif, system-ui, sans-serif; --font-outlier: var(--font-body);
+  --display-weight: 800;
+  --radius-card: 6px; --radius-input: 6px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;
+  --tracking-display: 0;
+}
