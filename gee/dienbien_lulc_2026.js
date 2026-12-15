@@ -1,7 +1,7 @@
 /*****************************************************************
- * BẢN ĐỒ LỚP PHỦ SỬ DỤNG ĐẤT TỈNH ĐIỆN BIÊN NĂM 2026
+ * BẢN ĐỒ LỚP PHỦ SỬ DỤNG ĐẤT TỈNH ĐIỆN BIÊN THÁNG 12 NĂM 2026 (mốc 31/12/2026)
  * Đầu vào: tệp chồng đặc trưng xử lý trên máy từ S2 L1C + S1 GRD + DEM (README, mục "Hợp đồng kênh"),
- * tải lên làm asset. Không dùng sản phẩm L2A.
+ * tải lên làm asset. Không dùng sản phẩm L2A. Trạng thái tháng 12 lấy từ kênh _end (01/11 đến 31/12/2026).
  * Nhãn: A = tự động từ các sản phẩm tham khảo đồng thuận; B = mẫu từ công cụ web (tùy chọn).
  * Sản phẩm tham khảo (Dynamic World, WorldCover, JRC GFC2020, Forest Typology, FDP, lô rừng TNR, IUCN) chỉ dùng để lọc nhãn A,
  * không làm đầu vào mô hình.
@@ -27,13 +27,16 @@ print('Ranh tinh: so doi tuong (phai la 1)', province.size());
 var aoi = province.geometry();
 var stack = ee.Image(FEATURE_ASSET).clip(aoi);
 var bands = stack.bandNames();
-var REQUIRED = ['FLOOD_p90', 'VH_p10', 'slope', 'B4_dry', 'B8_dry'];
+var REQUIRED = ['FLOOD_p90', 'VH_p10', 'slope', 'B4_dry', 'B8_dry', 'B4_end', 'VH_end'];
 print('Kenh thieu so voi hop dong (phai rong)', ee.List(REQUIRED).removeAll(bands));
-print('So kenh', bands.size(), 'ngay cuoi du lieu', stack.get('end_date'));
+print('So kenh', bands.size(), 'ngay cuoi du lieu (ban cuoi phai tu 2026-12-31)', stack.get('end_date'));
 
 // ---------- 2. Nhãn tự động (A) từ các sản phẩm tham khảo đồng thuận ----------
 var start = ee.Date.fromYMD(YEAR, 1, 1), end = ee.Date.fromYMD(YEAR + 1, 1, 1);
 var dw = ee.ImageCollection('GOOGLE/DYNAMICWORLD/V1').filterBounds(aoi).filterDate(start, end).select('label').mode();
+// Cây ở tháng 11, 12: bỏ nhãn rừng nơi rừng bị phá hoặc khai thác trong năm (bản đồ thể hiện tháng 12)
+var treesEnd = ee.ImageCollection('GOOGLE/DYNAMICWORLD/V1').filterBounds(aoi).filterDate(ee.Date.fromYMD(YEAR, 11, 1), end)
+  .select('label').mode().eq(1);
 var wc = ee.ImageCollection('ESA/WorldCover/v200').first().select('Map');
 var gfc = ee.Image('JRC/GFC2020_subtypes/V1').select('Map');
 function prob(path) {
@@ -59,8 +62,8 @@ var labelA = ee.Image(0)
   .where(cropBoth.and(flooded).and(slopeDeg.lt(20)), 1)
   .where(cropBoth.and(flooded.not()), 2)
   .where(treeCrop.or(forTy.eq(5)).and(dw.eq(1).or(dw.eq(4)).or(dw.eq(5))), 3)
-  .where(dw.eq(1).and(wc.eq(10)).and(gfc.eq(1).or(gfc.eq(10))).and(natFty).and(treeCrop.not()), 4)
-  .where(dw.eq(1).and(wc.eq(10)).and(gfc.eq(20)).and(plantFty).and(treeCrop.not()), 5)
+  .where(dw.eq(1).and(treesEnd).and(wc.eq(10)).and(gfc.eq(1).or(gfc.eq(10))).and(natFty).and(treeCrop.not()), 4)
+  .where(dw.eq(1).and(treesEnd).and(wc.eq(10)).and(gfc.eq(20)).and(plantFty).and(treeCrop.not()), 5)
   .where(dw.eq(5).or(dw.eq(2)).and(wc.eq(20).or(wc.eq(30))).and(forTy.eq(6)), 6)
   .where(dw.eq(0).and(wc.eq(80)), 7)
   .where(dw.eq(6).and(wc.eq(50)), 8)
@@ -113,7 +116,7 @@ var mapped = cls.where(cls.connectedPixelCount(32, true).lt(12), cls.focalMode(1
 
 Map.centerObject(aoi, 9);
 Map.addLayer(labelA, {min: 1, max: 9, palette: PALETTE}, 'Nhan tu dong A', false);
-Map.addLayer(mapped, {min: 1, max: 9, palette: PALETTE}, 'LULC 2026');
+Map.addLayer(mapped, {min: 1, max: 9, palette: PALETTE}, 'LULC 12/2026');
 
 // ---------- 5. Kiểm tra trên khối độc lập (mức khớp với nhãn A/B, chưa phải độ chính xác thực) ----------
 var cm = test.classify(rf).errorMatrix('class', 'classification', CLASSES);

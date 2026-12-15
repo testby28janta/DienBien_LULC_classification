@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chọn mẫu lớp phủ Điện Biên 2026</title>
-<meta name="description" content="Công cụ chọn mẫu huấn luyện và gán nhãn mù cho bản đồ lớp phủ tỉnh Điện Biên năm 2026, trên ảnh nền có ranh tỉnh và 45 xã, phường.">
+<title>Chọn mẫu lớp phủ Điện Biên tháng 12/2026</title>
+<meta name="description" content="Công cụ chọn mẫu huấn luyện và gán nhãn mù cho bản đồ lớp phủ tỉnh Điện Biên tháng 12 năm 2026, trên ảnh nền có ranh tỉnh và 45 xã, phường.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
 <style>
@@ -23,7 +23,7 @@ aside { overflow-y: auto; display: flex; flex-direction: column; border-right: v
 aside > header { padding: var(--space-md) var(--space-md) var(--space-sm); }
 aside > section { padding: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); display: flex; flex-direction: column; gap: var(--space-xs); }
 aside > section.work { background: var(--color-paper-2); }
-h1 { font-size: var(--text-display); line-height: 1.02; max-width: 16ch; }
+h1 { font-size: var(--text-display); line-height: 1.02; max-width: none; }
 h2 { font-size: var(--text-lg); line-height: 1.1; }
 h3 { font-family: var(--font-body); font-weight: 600; font-size: var(--text-sm); letter-spacing: 0; }
 .sub { margin-top: var(--space-2xs); color: var(--color-ink-2); }
@@ -123,8 +123,8 @@ code { font-size: var(--text-xs); overflow-wrap: anywhere; }
 <body>
 <aside>
 <header>
-<h1>Chọn mẫu lớp phủ Điện Biên 2026</h1>
-<p class="sub">Mẫu B huấn luyện, mẫu C đánh giá mù. Tự lưu trong trình duyệt này.</p>
+<h1>Chọn mẫu lớp phủ<br>Điện Biên tháng 12/2026</h1>
+<p class="sub">Gán lớp theo trạng thái tháng 12/2026. Mẫu B huấn luyện, mẫu C đánh giá mù. Tự lưu trong trình duyệt này.</p>
 </header>
 
 <section class="work" aria-label="Tập mẫu và công cụ">
@@ -179,7 +179,7 @@ code { font-size: var(--text-xs); overflow-wrap: anywhere; }
 <li>Bản trên GitHub Pages tự nạp lớp ảnh khai báo trong <code>docs/layers.json</code> và ranh giới <code>docs/data/ranh_tinh.geojson</code>, <code>docs/data/ranh_xa.geojson</code>. Chạy thử trên máy: trong thư mục <code>docs</code> chạy <code>python -m http.server 8000</code> rồi mở <code>http://localhost:8000</code>.</li>
 <li>Mẫu chỉ lưu trong trình duyệt đang dùng: xuất GeoJSON sau mỗi buổi và đưa vào <code>data/samples/</code> của repo.</li>
 <li>Cắt tiles bằng <code>local/make_tiles.py</code> (WebP, mức phóng 8 đến 13, tự thêm vào <code>layers.json</code>). Nên làm tổ hợp màu thật, giả màu (NIR, SWIR1, Red), mùa mưa và Sentinel-1 (VV, VH, VH−VV).</li>
-<li>Ảnh Esri chỉ để tham khảo độ phân giải cao; ngày chụp không phải 2026, luôn kiểm tra lại trên tổ hợp 2026.</li>
+<li>Ảnh Esri chỉ để tham khảo độ phân giải cao; ngày chụp không phải 2026, luôn kiểm tra lại trên tổ hợp cuối năm 2026 (kênh <code>_end</code>).</li>
 </ol></details>
 </section>
 </aside>
@@ -377,7 +377,7 @@ function blindPanel() {
     ${C.length ? `<div class="row"><span style="flex:1">Điểm <span class="k">${blindIdx + 1}</span> trên ${C.length}</span><span>đã gán <span class="k">${done}</span></span></div>
     <div class="bar"><b style="transform:scaleX(${done / C.length})"></b></div>
     <div>${f && f.ref_class ? 'Đã gán: ' + esc(CLS[f.ref_class - 1][2]) : 'Chưa gán'}</div>
-    <div class="hint">Gán nhãn cho ô 60 m × 60 m (3×3 điểm ảnh 20 m). Lớp bản đồ phân loại và mẫu B đang ẩn.</div>
+    <div class="hint">Gán nhãn cho ô 60 m × 60 m (3×3 điểm ảnh 20 m) theo trạng thái tháng 12/2026. Lớp bản đồ phân loại và mẫu B đang ẩn.</div>
     <div class="row"><button type="button" id="bPrev">Trước</button><button type="button" id="bNext">Sau</button><button type="button" id="bSkip" >Chưa gán kế tiếp (N)</button></div>`
     : '<div class="hint">Nhập tệp mẫu phân tầng (CSV hoặc GeoJSON từ GEE) ở mục Nhập tệp để bắt đầu.</div>'}`;
   if (!C.length) return;
