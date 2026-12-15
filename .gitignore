@@ -1,0 +1,20 @@
+# Ảnh gốc và sản phẩm trung gian: KHÔNG đưa lên GitHub (xem README, mục "Dữ liệu nào được lên GitHub")
+*.SAFE/
+*.zip
+*.jp2
+*.tif
+*.tiff
+*.vrt
+*.nc
+*.zarr/
+*.dim
+*.data/
+raw/
+work/
+# Python, IDE
+__pycache__/
+*.pyc
+.venv/
+venv/
+.vscode/
+.idea/
