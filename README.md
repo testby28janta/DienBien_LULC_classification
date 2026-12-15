@@ -1,38 +1,164 @@
 # Bản đồ lớp phủ sử dụng đất tỉnh Điện Biên năm 2026
 
-Bản đồ 9 lớp, 20 m, từ Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DEM xử lý trên máy; phân loại Random Forest; độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014); quy đổi sang mã loại đất Thông tư 08/2024/TT-BTNMT (sửa đổi bởi Thông tư 23/2025/TT-BNNMT). Đây là bản đồ lớp phủ tham khảo, không thay thế bản đồ hiện trạng sử dụng đất pháp lý.
+Bản đồ 9 lớp, độ phân giải 20 m, cho toàn tỉnh Điện Biên năm 2026. Đầu vào là Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DEM, xử lý trên máy. Phân loại bằng Random Forest; độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014); quy đổi sang mã loại đất Thông tư 08/2024/TT-BTNMT (sửa đổi bởi Thông tư 23/2025/TT-BNNMT). Đây là bản đồ lớp phủ tham khảo, không thay thế bản đồ hiện trạng sử dụng đất pháp lý.
 
 **Công cụ chọn mẫu trên web:** https://testby28janta.github.io/DienBien_LULC_classification/
 
-## Quy trình và trạng thái
+## Tổng quan đề tài
 
-| Bước | Nội dung | Nơi trong repo | Trạng thái |
+- **Mục tiêu:** bản đồ lớp phủ 2026 toàn tỉnh, kèm độ chính xác (OA, UA, PA), diện tích từng lớp có khoảng tin cậy 95%, mã loại đất tương ứng và thống kê theo 45 xã, phường.
+- **Phạm vi:** tỉnh Điện Biên (không sáp nhập năm 2025), 45 xã, phường theo Nghị quyết 1661/NQ-UBTVQH15 (từ 01/7/2025). Lưới UTM 48N (EPSG:32648), 20 m.
+- **Nguyên tắc:** ảnh xử lý từ mức L1C, không dùng sản phẩm L2A. Huấn luyện và kiểm tra tách theo khối 5 km để tránh tự tương quan không gian (Roberts et al., 2017). Độ chính xác cuối cùng chỉ tính trên mẫu C gán nhãn mù.
+
+| Phím | Mã | Lớp |
+| --- | --- | --- |
+| 1 | LUA | Lúa nước |
+| 2 | HNK | Cây hằng năm, nương |
+| 3 | CLN | Cây lâu năm |
+| 4 | LNP | Rừng tự nhiên |
+| 5 | RSX | Rừng trồng |
+| 6 | DCS | Cây bụi, cỏ, tái sinh |
+| 7 | MNC | Mặt nước |
+| 8 | PNN | Đất xây dựng |
+| 9 | BCS | Đất trống, đá lộ |
+
+Màu lớp theo Phụ lục V Thông tư 08/2024 (lớp 6 đổi sang xám lục để thấy trên nền ảnh), dùng chung cho web, GEE và `make_tiles.py`.
+
+## Dữ liệu sử dụng
+
+| Dữ liệu | Vai trò | Lưu ở đâu |
+| --- | --- | --- |
+| Sentinel-2 L1C 2026 | Kênh phổ, chỉ số mùa khô, mùa mưa, mùa vụ | Ổ máy (không lên GitHub) |
+| Sentinel-1 GRD IW 2026 | VV, VH, VH−VV (dB) hai mùa | Ổ máy |
+| Copernicus DEM GLO-30 | Độ cao, độ dốc, hướng dốc; Terrain Flattening cho S1 | Ổ máy |
+| Dynamic World 2026, ESA WorldCover 2021, JRC GFC2020, Forest Data Partnership cà phê, cao su | Chỉ để tạo nhãn tự động A, không làm đầu vào mô hình | Danh mục GEE |
+| Ranh tỉnh và 45 xã, phường (OpenStreetMap, bản tạm) | Vùng nghiên cứu (web và GEE dùng chung), hiển thị, thống kê theo xã | `docs/data/` |
+| Ảnh Esri World Imagery | Tham khảo độ phân giải cao khi giải đoán (ngày chụp không phải 2026) | Dịch vụ trực tuyến |
+
+Nguồn, tham số truy vấn, ngày tải và giấy phép: [`data/DATA_SOURCES.md`](data/DATA_SOURCES.md).
+
+**Sản phẩm và nơi lưu.** GitHub chặn tệp trên 100 MiB; GitHub Pages tối đa 1 GB. Vì vậy ảnh khoa học không nằm trong repo:
+
+| Sản phẩm | Định dạng | Nơi lưu |
+| --- | --- | --- |
+| Tệp chồng đặc trưng 2026 (~50 kênh, vài GB) | COG int16, DEFLATE | Ổ máy; GEE asset; Zenodo khi công bố |
+| Ảnh 2026 để nhìn khi chọn mẫu | Tiles XYZ WebP 8 bit, mức phóng 8 đến 13 | `docs/tiles/<tên>/` (tạo bằng `local/make_tiles.py`) |
+| Bản đồ phân loại 2026 | Tiles PNG giữ đúng màu lớp; bản phân tích COG uint8 | Tiles trong `docs/tiles/lulc_2026/`; COG ở GitHub Release hoặc Zenodo |
+| Mẫu B, C | GeoJSON, CSV | `data/samples/` |
+| Kết quả mỗi lần chạy | JSON, CSV | `runs/<ngày>_<thí nghiệm>/` |
+
+## Quy trình nghiên cứu
+
+```mermaid
+flowchart TD
+  S2["Sentinel-2 L1C 2026"] --> F
+  S1["Sentinel-1 GRD 2026"] --> F
+  DEM["Copernicus DEM GLO-30"] --> F
+  F["Bước 2: Tổ hợp đặc trưng 2026<br/>~50 kênh int16, 20 m, trên máy"]
+  R["Bước 1: Ranh tỉnh, 45 xã<br/>docs/data"]
+  REF["Dynamic World, WorldCover,<br/>JRC GFC2020, FDP"]
+  F -->|make_tiles.py| T["Tiles ảnh 2026<br/>docs/tiles"]
+  T --> W["Công cụ web"]
+  R --> W
+  F --> A["Bước 3a: Mẫu A tự động<br/>1.500 điểm mỗi lớp"]
+  REF --> A
+  W --> B["Bước 3b: Mẫu B giải đoán<br/>ít nhất 200 mẫu mỗi lớp"]
+  R --> G
+  A --> G["Bước 4: Random Forest trong GEE<br/>tách khối 5 km"]
+  B --> G
+  G --> M["Bước 5: Bản đồ 2026<br/>lọc vùng nhỏ, COG 20 m"]
+  M --> C["Bước 3c: Mẫu C phân tầng<br/>650 điểm"]
+  C --> WB["Công cụ web<br/>đánh giá mù"]
+  WB --> O["Bước 6: Olofsson<br/>OA, UA, PA, diện tích CI 95%"]
+  M --> O
+  O --> Q["Bước 7: Quy đổi mã đất,<br/>thống kê 45 xã"]
+  Q --> V["Bước 8: Biên tập bản đồ VN-2000"]
+```
+
+| Bước | Làm gì | Tệp | Trạng thái |
 | --- | --- | --- | --- |
-| 1 | Ranh giới và dữ liệu bổ trợ | `data/DATA_SOURCES.md`, `docs/data/` | Ranh tạm từ OpenStreetMap (tỉnh, 45 xã) đã có trên web; chờ ranh chính thức |
-| 2 | Tổ hợp đặc trưng 2026 trên máy từ L1C, S1, DEM | `local/` | Chưa viết script; hợp đồng kênh ở dưới |
-| 3 | Mẫu A (tự động), B (công cụ web), C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
-| 4 | Random Forest, thí nghiệm E0 đến E7, kiểm định khối 5 km | `gee/dienbien_lulc_2026.js` | Script có, chưa chạy trên asset thật |
-| 5 | Bản đồ 2026 và hậu xử lý | `gee/` | Như bước 4 |
-| 6 | Độ chính xác, diện tích hiệu chỉnh | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
-| 7 | Quy đổi mã đất, thống kê 45 xã | | Chưa làm |
-| 8 | Biên tập bản đồ VN-2000 (EPSG:9205) | | Chưa làm |
+| 1. Ranh giới | Ranh tỉnh và 45 xã, phường từ OpenStreetMap trong `docs/data/`. Tải `ranh_tinh.geojson` lên GEE làm table asset để web và GEE dùng cùng một vùng nghiên cứu | `docs/data/`, `data/DATA_SOURCES.md` | Bản tạm xong; chờ hồ sơ địa giới chính thức |
+| 2. Tổ hợp đặc trưng | Từ L1C, GRD, DEM tạo một COG ~50 kênh: phổ và chỉ số hai mùa, phân vị NDVI cả năm, tán xạ S1, địa hình (xem [Hợp đồng kênh](#hợp-đồng-kênh-của-tệp-chồng-đặc-trưng)) | `local/` | Chưa viết script |
+| 3. Lấy mẫu | **A:** điểm ảnh mà các sản phẩm tham khảo đồng thuận, cộng quy tắc ngập và độ dốc, lấy phân tầng trong GEE. **B:** giải đoán trên công cụ web. **C:** 650 điểm phân tầng theo lớp bản đồ, gán nhãn mù trên web | `gee/`, `docs/index.html`, `data/samples/` | Công cụ web xong |
+| 4. Phân loại | Random Forest 200 cây trên mẫu A và B; thí nghiệm E0 đến E7. Khối 5 km có `blk_hash` dưới 20 (~20%) là khối kiểm tra; web và GEE dùng chung công thức băm | `gee/dienbien_lulc_2026.js` | Script có, chưa chạy trên asset thật |
+| 5. Bản đồ | Phân loại toàn tỉnh; vùng dưới 12 điểm ảnh (~0,5 ha) nhận lớp phổ biến nhất trong ô 3×3; xuất COG, chỉ số và mẫu C. Độ khớp ở đây đo với nhãn A, B, chưa phải độ chính xác thật | `gee/` | Như bước 4 |
+| 6. Độ chính xác | Mẫu C đã gán nhãn và diện tích bản đồ từng lớp → OA, UA, PA, diện tích hiệu chỉnh kèm CI 95% | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
+| 7. Quy đổi, thống kê | Mã loại đất theo Thông tư 08/2024; diện tích theo 45 xã | | Chưa làm |
+| 8. Biên tập | Bản đồ VN-2000 (EPSG:9205) | | Chưa làm |
 
-## Dữ liệu nào được lên GitHub
+## Công cụ chọn mẫu trên web
 
-GitHub chặn tệp trên 100 MiB, khuyến nghị repo dưới 1 GB; trang GitHub Pages tối đa 1 GB và băng thông mềm 100 GB mỗi tháng. Vì vậy ảnh khoa học không nằm trong repo, chỉ có sản phẩm hiển thị và kết quả nhỏ.
+Trang tĩnh trên GitHub Pages, không cần tài khoản. **Mẫu chỉ lưu trong trình duyệt đang dùng** (localStorage): xuất GeoJSON sau mỗi buổi và đưa vào `data/samples/`. Đổi máy hoặc trình duyệt thì nhập lại tệp đã xuất.
 
-| Sản phẩm | Định dạng | Lên GitHub | Lưu ở đâu |
-| --- | --- | --- | --- |
-| Ảnh gốc S2 L1C (.SAFE), S1 GRD | gốc | Không | Ổ máy; mã sản phẩm ghi trong `scenes_manifest.csv` |
-| Tệp chồng đặc trưng 2026 (~50 kênh) | COG int16, DEFLATE | Không (vài GB) | Ổ máy; GEE asset khi cần; Zenodo khi công bố |
-| Ảnh để nhìn khi chọn mẫu | Tiles XYZ WebP 8 bit, mức phóng 8 đến 13 | Có, `docs/tiles/<tên>/` | Tạo bằng `local/make_tiles.py` |
-| Bản đồ phân loại 2026 | Tiles PNG (không mất dữ liệu, giữ đúng màu lớp) | Có, `docs/tiles/lulc_2026/` | `make_tiles.py --classmap` |
-| Bản đồ phân loại 2026 bản phân tích | COG uint8 có bảng màu | Không trong repo | Đính kèm GitHub Release hoặc Zenodo |
-| Mẫu B, C | GeoJSON, CSV | Có | `data/samples/` |
-| Ranh giới | GeoJSON | Có nếu nguồn cho phép chia sẻ | `docs/data/ranh_tinh.geojson`, `docs/data/ranh_xa.geojson` (trang tự nạp) |
-| Kết quả mỗi lần chạy | JSON, CSV | Có | `runs/<ngày>_<thí nghiệm>/` |
+**Bố cục.** Thanh bên trái, từ trên xuống: tập mẫu và công cụ; bảng *Lớp và số mẫu*; độ tin cậy, người giải đoán, ghi chú; *Lớp bản đồ*; *Nhập tệp*; *Xuất*. Bản đồ bên phải có chú giải (góc dưới trái) và thanh trạng thái (góc dưới phải: tọa độ, tên xã, khối 5 km là kiểm tra hay huấn luyện).
 
-Mức phóng 13 tương ứng khoảng 18 m mỗi điểm ảnh ở vĩ độ Điện Biên, sát độ phân giải 20 m; phóng to hơn thì trình duyệt tự kéo giãn, không cần cắt thêm. `make_tiles.py` báo dung lượng từng lớp và dừng nếu `docs/` vượt 900 MB.
+### Chọn mẫu huấn luyện (tập B)
+
+1. Chọn **B huấn luyện**, rồi bật lớp ảnh 2026 trong *Lớp bản đồ*. Ảnh Esri chỉ để tham khảo chi tiết.
+2. Chọn lớp: bấm vào hàng trong bảng *Lớp và số mẫu* hoặc nhấn phím 1 đến 9.
+3. Điền độ tin cậy (3 chắc chắn, 2 khá, 1 nghi ngờ), người giải đoán, ghi chú nếu cần. Các giá trị này gắn vào mẫu đặt kế tiếp.
+4. Đặt mẫu:
+   - **Điểm (P):** bấm lên bản đồ.
+   - **Đa giác (G):** bấm từng đỉnh; nhấp đúp hoặc Enter để xong, Esc để hủy.
+5. Mẫu vừa đặt được chọn sẵn; khung bên dưới công cụ cho biết khối, xã, diện tích, độ tin cậy. Dùng **Chọn (S)** để bấm vào mẫu cũ, nhấn phím số để đổi lớp, Delete để xóa. **Hoàn tác** (Ctrl+Z) lùi tối đa 50 bước trong phiên đang mở.
+
+Bảng *Lớp và số mẫu* đếm mẫu B, diện tích đa giác B (ha) và số mẫu C đã gán theo từng lớp. Thanh dưới tên lớp là tiến độ tới 200 mẫu B, chuyển xanh khi đủ. Giữ đa giác nhỏ (dưới 1 ha) và gọn trong một khối 5 km; trang cảnh báo khi đa giác cắt qua nhiều khối, lớn hơn 2 ha, hoặc khi điểm C nằm cùng khối với mẫu B.
+
+### Đánh giá mù (tập C)
+
+1. Ở *Nhập tệp*, chọn `DB2026_mau_C.csv` xuất từ GEE (cột `.geo` hoặc `lat`, `lon`; `map_class` hoặc `class`). Các điểm vào tập C.
+2. Chọn **C đánh giá mù**. Trang ẩn mẫu B và mọi lớp đánh dấu *Là bản đồ phân loại*. Bản đồ không nhận thêm điểm mới.
+3. Mỗi điểm là ô 60 m × 60 m (3×3 điểm ảnh 20 m). Nhấn phím số để gán lớp; trang ghi độ tin cậy, người giải đoán, ghi chú và tự chuyển tới điểm chưa gán kế tiếp (phóng tới ít nhất mức 16). **Trước**, **Sau** để duyệt lại; N tới điểm chưa gán kế tiếp.
+4. Xong thì bấm **CSV mẫu C** (cột `id, src_id, lon, lat, map_class, ref_class, conf, interp, note`) để chạy bước 6.
+
+### Lớp bản đồ
+
+- **Ảnh nền:** Esri hoặc OpenStreetMap.
+- **Lớp ảnh của bạn:** các lớp khai báo trong `docs/layers.json` tự hiện, mỗi lớp có ô bật tắt, thanh độ mờ và nút Xóa. *Thêm lớp ảnh của bạn* nhận địa chỉ XYZ có `{z}`, `{x}`, `{y}`; đánh dấu TMS nếu cắt bằng gdal2tiles không có `--xyz`.
+- **Ranh tỉnh, làm tối vùng ngoài tỉnh, ranh 45 xã, phường:** nằm trên mọi lớp ảnh, dưới các mẫu. Ô *Ranh tỉnh hoặc xã khác* ở *Nhập tệp* thay đường ranh tỉnh và vùng làm tối bằng tệp GeoJSON của bạn; ranh xã có sẵn vẫn giữ.
+- **Lưới khối 5 km** (UTM 48N, hiện từ mức phóng 10): ô viền đỏ là khối kiểm tra.
+
+### Xuất, nhập, xóa
+
+| Nút | Tệp | Dùng cho |
+| --- | --- | --- |
+| GeoJSON mẫu B | `mau_B_<thời gian>.geojson`: `class` 1 đến 9, `code`, `conf`, `interp`, `note`, `created`, `block`, `blk_hash`, `split`, `area_ha` | Table asset cho GEE (bước 4) |
+| CSV mẫu C | `mau_C_<thời gian>.csv` | `python/olofsson.py` (bước 6) |
+| GeoJSON tất cả | Mẫu B và C có nhãn | Lưu trữ, chuyển sang máy khác |
+
+*Nhập tệp → Mẫu* nhận lại GeoJSON đã xuất (giữ nguyên tập B, C) hoặc CSV từ GEE (vào tập C). **Xóa toàn bộ mẫu…** cần bấm hai lần trong 3 giây; Hoàn tác khôi phục được.
+
+### Phím tắt
+
+| Phím | Việc |
+| --- | --- |
+| 1 đến 9 | Chọn lớp; với mẫu đang chọn (công cụ Chọn) hoặc điểm C: gán lớp |
+| P, G, S | Công cụ Điểm, Đa giác, Chọn |
+| Enter, Esc | Xong, hủy đa giác đang vẽ |
+| Delete | Xóa mẫu đang chọn |
+| N | Điểm C chưa gán kế tiếp |
+| Ctrl+Z | Hoàn tác |
+
+### Chạy trên máy và thêm ảnh 2026
+
+Chạy thử: trong thư mục `docs` chạy `python -m http.server 8000` rồi mở `http://localhost:8000`.
+
+Cắt tiles từ tệp chồng đặc trưng (OSGeo4W Shell hoặc môi trường có GDAL ≥ 3.6). Script tự thêm lớp vào `docs/layers.json`, báo dung lượng và dừng nếu `docs/` vượt 900 MB:
+
+```
+python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands B4_dry,B3_dry,B2_dry --range 0 2500 --name s2_kho_mau_that
+python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands B11_dry,B8_dry,B4_dry --range 0 4000 --name s2_kho_gia_mau
+python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands VV_wet,VH_wet,VHVV_wet --range -2500 0 --name s1_mua_mua
+python local/make_tiles.py --src D:/dienbien/lulc_2026_20m.tif --classmap --name lulc_2026
+```
+
+Rồi commit `docs/tiles/` và `docs/layers.json`. Mức phóng 13 tương ứng khoảng 18 m mỗi điểm ảnh ở vĩ độ Điện Biên, sát độ phân giải 20 m.
+
+## Chạy GEE, đánh giá và kiểm thử
+
+1. **GEE:** tải lên làm asset: tệp chồng đặc trưng (image), `docs/data/ranh_tinh.geojson` (table), mẫu B đã xuất (table). Sửa `FEATURE_ASSET`, `PROVINCE_ASSET`, `SAMPLES_B_ASSET` ở đầu `gee/dienbien_lulc_2026.js`, chạy, rồi bấm Run các task (chỉ số, bản đồ COG, mẫu C).
+2. **Đánh giá:** gán nhãn mù mẫu C trên web, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv` (`area_by_class.csv` có cột `class`, `area_ha`).
+3. **Kiểm thử:** `pip install -r requirements.txt` rồi `python -m pytest -q`.
 
 ## Hợp đồng kênh của tệp chồng đặc trưng
 
@@ -48,20 +174,6 @@ Tệp do bước 2 tạo phải có đúng tên kênh (ghi trong mô tả kênh 
 | Địa hình | `elev slope northness eastness` | m; độ × 100; × 10000 |
 
 FLOOD = LSWI − NDVI. Phản xạ S2 L1C quy đổi bằng `(DN + RADIO_ADD_OFFSET) / QUANTIFICATION_VALUE` đọc từ metadata từng cảnh; nếu tự hiệu chỉnh khí quyển thì cả năm cùng một cách và ghi rõ mức xử lý. Thuộc tính asset: `end_date` (ngày cuối dữ liệu), `processing_level`.
-
-## Cách dùng
-
-1. Chọn mẫu: mở trang web ở trên. Mẫu lưu trong trình duyệt đang dùng; sau mỗi buổi bấm Xuất GeoJSON và đưa tệp vào `data/samples/`.
-2. Cắt tiles (OSGeo4W Shell hoặc môi trường có GDAL ≥ 3.6):
-   ```
-   python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands B4_dry,B3_dry,B2_dry --range 0 2500 --name s2_kho_mau_that
-   python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands B11_dry,B8_dry,B4_dry --range 0 4000 --name s2_kho_gia_mau
-   python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands VV_wet,VH_wet,VHVV_wet --range -2500 0 --name s1_mua_mua
-   ```
-   Rồi commit `docs/tiles/` và `docs/layers.json`.
-3. GEE: tải tệp chồng lên làm asset, tải mẫu B (GeoJSON) làm table asset, sửa hai đường dẫn đầu `gee/dienbien_lulc_2026.js`, chạy và bấm Run các task.
-4. Đánh giá: nhập `DB2026_mau_C.csv` vào công cụ web (tập C), gán nhãn mù, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv`.
-5. Kiểm thử: `pip install -r requirements.txt` rồi `python -m pytest -q`.
 
 ## Bật GitHub Pages (một lần)
 

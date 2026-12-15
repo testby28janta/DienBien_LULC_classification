@@ -7,15 +7,17 @@
  *****************************************************************/
 
 var FEATURE_ASSET = 'projects/YOUR_PROJECT/assets/dienbien_features_2026';
+var PROVINCE_ASSET = 'projects/YOUR_PROJECT/assets/ranh_tinh';   // docs/data/ranh_tinh.geojson tải lên làm table asset
 var SAMPLES_B_ASSET = '';       // vd 'projects/YOUR_PROJECT/assets/mau_B_2026' (GeoJSON từ công cụ web); '' = chỉ dùng A
 var YEAR = 2026, SCALE = 20, N_TREES = 200, N_PER_CLASS = 1500, TEST_PCT = 20;
 var FOLDER = 'GEE_DienBien_2026', UTM = 'EPSG:32648';
 var CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 var PALETTE = ['FFFC82', 'FFF0B4', 'FFD2A0', 'AAFF32', 'B4FFB4', 'C8D2A0', 'B4FFFF', 'FFA0FF', 'E6E6C8'];
 
-// ---------- 1. Ranh tỉnh (không đổi sau 2025) và tệp chồng ----------
-var province = ee.FeatureCollection('WM/geoLab/geoBoundaries/600/ADM1')
-  .filter(ee.Filter.eq('shapeGroup', 'VNM')).filterBounds(ee.Geometry.Point([103.02, 21.39]));
+// ---------- 1. Ranh tỉnh và tệp chồng ----------
+// Cùng tệp ranh với công cụ web: mẫu B đặt sát mép tỉnh trên web không bị cắt mất ở đây
+var province = ee.FeatureCollection(PROVINCE_ASSET);
+print('Ranh tinh: so doi tuong (phai la 1)', province.size());
 var aoi = province.geometry();
 var stack = ee.Image(FEATURE_ASSET).clip(aoi);
 var bands = stack.bandNames();
@@ -93,7 +95,7 @@ var metrics = ee.Feature(null, {
   PA: cm.producersAccuracy().toList().flatten(), matrix: cm.array().toList(),
   n_train: train.size(), n_test: test.size(), n_train_by_class: train.aggregate_histogram('class'),
   importance: rf.explain().get('importance'), area_ha_by_class: area.get('groups'),
-  feature_asset: FEATURE_ASSET, samples_b_asset: SAMPLES_B_ASSET, n_trees: N_TREES, seed: 42
+  feature_asset: FEATURE_ASSET, province_asset: PROVINCE_ASSET, samples_b_asset: SAMPLES_B_ASSET, n_trees: N_TREES, seed: 42
 });
 
 // ---------- 6. Xuất ----------
