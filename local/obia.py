@@ -1,0 +1,273 @@
+"""Phân loại có giám sát dựa trên đối tượng (OBIA) cho tệp chồng đặc trưng Điện Biên 2026.
+
+Các bước: phân đoạn SLIC theo ô -> đặc trưng đối tượng (trung bình, độ lệch chuẩn mọi kênh, diện tích,
+độ thuôn) -> nhãn đối tượng từ mẫu B (công cụ web) và nhãn tự động A (tùy chọn, có kiểm tra độ thuần)
+-> chia theo khối 5 km (cùng công thức băm với docs/index.html và gee/) -> Random Forest, kiểm định chéo
+theo khối -> bản đồ phân loại COG uint8.
+
+    python local/obia.py --stack D:/dienbien/dienbien_features_2026.tif ^
+        --train data/samples/mau_B_2026.geojson --labels-a D:/dienbien/labelA_2026.tif --out runs/2027-01_obia
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import time
+from pathlib import Path
+
+import numpy as np
+import rasterio
+from rasterio.enums import Resampling
+from rasterio.features import rasterize
+from rasterio.vrt import WarpedVRT
+import rasterio.warp
+from rasterio.warp import transform_geom
+from rasterio.windows import Window
+from skimage.segmentation import slic
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import confusion_matrix, f1_score
+from sklearn.model_selection import GroupKFold
+
+log = logging.getLogger("obia")
+CLASSES = list(range(1, 10))
+SEG_BANDS = ["B4_dry", "B8_dry", "B11_dry", "B8_wet", "NDVI_p50", "VH_wet"]
+BLOCK_M, TEST_PCT = 5000, 20          # phải khớp với docs/index.html và gee/dienbien_lulc_2026.js
+PURITY_A, PURITY_B = 0.8, 0.7          # tỷ lệ tối thiểu của lớp trội trong đối tượng để nhận nhãn
+
+
+def blk_hash(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Mã băm khối 5 km (0..99) từ tọa độ UTM 48N; dưới TEST_PCT là khối kiểm tra."""
+    bx, by = np.floor(x / BLOCK_M).astype(np.int64), np.floor(y / BLOCK_M).astype(np.int64)
+    return np.abs((bx * 7919 + by * 104729) % 100)
+
+
+def seg_scaling(src: rasterio.DatasetReader, idx: list[int]) -> tuple[np.ndarray, np.ndarray]:
+    """Phân vị 2 và 98 toàn ảnh của các kênh phân đoạn, đọc ở độ phân giải giảm 16 lần.
+
+    Thang chung cho mọi ô, để cùng một bề mặt cho cùng đối tượng ở mọi nơi.
+    """
+    shape = (len(idx), max(1, src.height // 16), max(1, src.width // 16))
+    a = src.read(idx, out_shape=shape, masked=True, resampling=Resampling.nearest)
+    lo = np.array([np.percentile(b.compressed(), 2) for b in a])
+    hi = np.array([np.percentile(b.compressed(), 98) for b in a])
+    return lo, np.where(hi > lo, hi, lo + 1)
+
+
+def object_stats(lbl: np.ndarray, data: np.ndarray, n: int) -> np.ndarray:
+    """Trung bình và độ lệch chuẩn từng kênh theo đối tượng; hàng i ứng với nhãn i (hàng 0 bỏ)."""
+    flat = lbl.ravel()
+    cnt = np.bincount(flat, minlength=n + 1).astype(float)
+    cnt[cnt == 0] = np.nan
+    out = []
+    for band in data.reshape(data.shape[0], -1):
+        b = band.astype(np.float64)
+        m = np.bincount(flat, weights=b, minlength=n + 1) / cnt
+        v = np.bincount(flat, weights=b * b, minlength=n + 1) / cnt - m * m
+        out += [m, np.sqrt(np.clip(v, 0, None))]
+    return np.stack(out, axis=1)
+
+
+def shape_stats(lbl: np.ndarray, n: int) -> np.ndarray:
+    """Diện tích (điểm ảnh), độ thuôn (tỷ số trục từ mômen bậc hai) và tâm (hàng, cột) theo đối tượng."""
+    rr, cc = np.indices(lbl.shape)
+    f = lbl.ravel()
+    cnt = np.bincount(f, minlength=n + 1).astype(float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        s = lambda w: np.bincount(f, weights=w.ravel().astype(float), minlength=n + 1) / cnt  # noqa: E731
+        mr, mc = s(rr), s(cc)
+        vr, vc, cv = s(rr * rr) - mr ** 2, s(cc * cc) - mc ** 2, s(rr * cc) - mr * mc
+        d = np.sqrt(((vr - vc) / 2) ** 2 + cv ** 2)
+        l1, l2 = (vr + vc) / 2 + d, np.clip((vr + vc) / 2 - d, 1e-6, None)
+        elong = np.sqrt(l1 / l2)
+    return np.stack([cnt, elong, mr, mc], axis=1)
+
+
+def label_counts(lbl: np.ndarray, lab: np.ndarray, n: int) -> np.ndarray:
+    """Số điểm ảnh mỗi lớp 0..9 trong từng đối tượng (lab = 0 là chưa có nhãn)."""
+    return np.bincount((lbl.astype(np.int64) * 10 + lab).ravel(), minlength=(n + 1) * 10).reshape(n + 1, 10)
+
+
+def pick_label(counts: np.ndarray, purity: float, min_cover: float) -> np.ndarray:
+    """Nhãn trội của mỗi đối tượng nếu đủ thuần và đủ phủ; ngược lại 0."""
+    labeled = counts[:, 1:].sum(1)
+    top = counts[:, 1:].argmax(1) + 1
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ok = (counts[np.arange(len(counts)), top] / labeled >= purity) & (labeled / counts.sum(1) >= min_cover)
+    return np.where(ok & (labeled > 0), top, 0)
+
+
+def read_training(paths: list[Path], crs, transform, shape) -> np.ndarray:
+    """Raster hóa mẫu B (GeoJSON EPSG:4326 từ công cụ web) lên lưới tệp chồng; 0 = không có mẫu."""
+    shapes = []
+    for p in paths:
+        for f in json.loads(p.read_text(encoding="utf-8"))["features"]:
+            pr = f.get("properties") or {}
+            if pr.get("set", "B") != "B" or not pr.get("class"):
+                continue
+            c = int(pr["class"])
+            if c not in CLASSES:
+                raise ValueError(f"{p.name}: lớp {c} ngoài 1..9")
+            shapes.append((transform_geom("EPSG:4326", crs, f["geometry"]), c))
+    log.info("Mẫu B: %d đối tượng hình học", len(shapes))
+    if not shapes:
+        return np.zeros(shape, np.uint8)
+    return rasterize(shapes, out_shape=shape, transform=transform, fill=0, dtype="uint8")
+
+
+C_POINTS = {1: 80, 2: 100, 3: 50, 4: 120, 5: 50, 6: 100, 7: 50, 8: 50, 9: 50}   # tối thiểu 50 cho lớp hiếm
+
+
+def write_sample_c(map_path: Path, csv_path: Path, seed: int) -> None:
+    """Mẫu ngẫu nhiên phân tầng theo lớp bản đồ (tập C), CSV lon,lat,map_class để nhập vào công cụ web."""
+    rng = np.random.default_rng(seed + 1)
+    with rasterio.open(map_path) as r:
+        m = r.read(1).ravel()
+        rows = ["id,lon,lat,map_class"]
+        for c, n in C_POINTS.items():
+            idx = np.flatnonzero(m == c)
+            pick = rng.choice(idx, min(n, len(idx)), replace=False)
+            xs, ys = rasterio.transform.xy(r.transform, pick // r.width, pick % r.width)
+            lon, lat = rasterio.warp.transform(r.crs, "EPSG:4326", xs, ys)
+            rows += [f"C{c}_{i},{a:.7f},{b:.7f},{c}" for i, (a, b) in enumerate(zip(lon, lat))]
+    csv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+
+def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha: float = 1.0,
+        compactness: float = 0.1, tile: int = 2048, trees: int = 300, max_per_class: int = 3000, seed: int = 42) -> dict:
+    """Chạy toàn bộ OBIA; trả về các chỉ số đã ghi vào metrics.json."""
+    t0 = time.time()
+    out.mkdir(parents=True, exist_ok=True)
+    with rasterio.open(stack) as src:
+        if src.crs.to_epsg() != 32648:
+            raise ValueError(f"Tệp chồng phải ở EPSG:32648 (hợp đồng kênh), đang là {src.crs}")
+        names = list(src.descriptions)
+        if None in names or not set(SEG_BANDS) <= set(names):
+            raise ValueError(f"Tệp chồng thiếu mô tả kênh theo hợp đồng (cần {SEG_BANDS}); đang có {names}")
+        seg_idx = [names.index(b) + 1 for b in SEG_BANDS]
+        lo, hi = seg_scaling(src, seg_idx)
+        px_area_ha = abs(src.transform.a * src.transform.e) / 1e4
+        target_px = obj_ha / px_area_ha
+        lab_b = read_training(train, src.crs, src.transform, (src.height, src.width))
+        a_src = WarpedVRT(rasterio.open(labels_a), crs=src.crs, transform=src.transform, width=src.width,
+                          height=src.height, resampling=Resampling.nearest) if labels_a else None
+        prof = src.profile | {"count": 1, "dtype": "int32", "nodata": 0, "compress": "deflate",
+                              "tiled": True, "blockxsize": 512, "blockysize": 512, "BIGTIFF": "IF_SAFER"}
+        feats, lab_obj, cen, offset = [], [], [], 0
+        with rasterio.open(out / "segments.tif", "w", **prof) as seg_dst:
+            # shortcut: đối tượng bị cắt ở biên ô (mỗi `tile` điểm ảnh); tăng --tile nếu đủ RAM hoặc chuyển sang phân đoạn có chồng lấn
+            for r0 in range(0, src.height, tile):
+                for c0 in range(0, src.width, tile):
+                    win = Window(c0, r0, min(tile, src.width - c0), min(tile, src.height - r0))
+                    data = src.read(window=win, masked=True)
+                    valid = ~np.ma.getmaskarray(data).any(axis=0)
+                    lbl = np.zeros(valid.shape, np.int32)
+                    if valid.sum() >= 2:
+                        img = np.clip((data[[i - 1 for i in seg_idx]].filled(0).astype(np.float32)
+                                       - lo[:, None, None]) / (hi - lo)[:, None, None], 0, 1)
+                        lbl = slic(np.moveaxis(img, 0, -1), n_segments=max(1, int(valid.sum() / target_px)),
+                                   compactness=compactness, mask=valid, start_label=1, channel_axis=-1)
+                        # đánh số lại liên tục 1..n (0 giữ cho nodata) để hàng đặc trưng khớp đúng mã đối tượng
+                        lbl = np.unique(np.concatenate([[0], lbl.ravel()]), return_inverse=True)[1][1:].reshape(lbl.shape).astype(np.int32)
+                    n = int(lbl.max())
+                    if n:
+                        st = object_stats(lbl, data.filled(0), n)[1:]
+                        sh = shape_stats(lbl, n)[1:]
+                        lb = pick_label(label_counts(lbl, lab_b[r0:r0 + win.height, c0:c0 + win.width], n), PURITY_B, 0.0)[1:]
+                        if a_src is not None:
+                            la = a_src.read(1, window=win)
+                            la = np.where((la >= 1) & (la <= 9), la, 0).astype(np.int64)
+                            lb = np.where(lb > 0, lb, pick_label(label_counts(lbl, la, n), PURITY_A, 0.8)[1:])
+                        xs, ys = rasterio.transform.xy(src.transform, sh[:, 2] + r0, sh[:, 3] + c0)
+                        feats.append(np.column_stack([st, sh[:, :2]]).astype(np.float32))
+                        lab_obj.append(lb)
+                        cen.append(np.column_stack([xs, ys]))
+                        lbl = np.where(lbl > 0, lbl + offset, 0)
+                        offset += n
+                    seg_dst.write(lbl[None], window=win)
+            log.info("Phân đoạn xong: %d đối tượng (%.0f s)", offset, time.time() - t0)
+
+        X, y, xy = np.concatenate(feats), np.concatenate(lab_obj), np.concatenate(cen)
+        feat_names = [f"{b}_{s}" for b in names for s in ("mean", "std")] + ["area_px", "elongation"]
+        h = blk_hash(xy[:, 0], xy[:, 1])
+        bx = np.floor(xy[:, 0] / BLOCK_M).astype(np.int64) * 100000 + np.floor(xy[:, 1] / BLOCK_M).astype(np.int64)
+
+        # Giới hạn số đối tượng mỗi lớp để lớp lớn (rừng) không áp đảo; kiểm tra lấy ở khối hash < TEST_PCT
+        rng = np.random.default_rng(seed)
+        lab_idx = np.flatnonzero(y > 0)
+        sel = np.concatenate([rng.permutation(lab_idx[y[lab_idx] == c])[:max_per_class] for c in CLASSES])
+        is_test = h[sel] < TEST_PCT
+        tr, te = sel[~is_test], sel[is_test]
+        if len(np.unique(y[tr])) < 2:
+            raise ValueError("Cần đối tượng có nhãn của ít nhất 2 lớp trong khối huấn luyện")
+
+        rf = lambda: RandomForestClassifier(n_estimators=trees, class_weight="balanced_subsample",  # noqa: E731
+                                            n_jobs=-1, random_state=seed)
+        cv = []
+        k = min(5, len(np.unique(bx[tr])))
+        if k >= 2:   # kiểm định chéo theo khối: một khối không bao giờ vừa huấn luyện vừa kiểm định
+            for a, b in GroupKFold(k).split(X[tr], y[tr], bx[tr]):
+                m = rf().fit(X[tr][a], y[tr][a])
+                cv.append(f1_score(y[tr][b], m.predict(X[tr][b]), average="macro"))
+        model = rf().fit(X[tr], y[tr])
+        pred = np.zeros(offset + 1, np.uint8)
+        for i in range(0, len(X), 200000):
+            pred[1 + i:1 + i + 200000] = model.predict(X[i:i + 200000])
+
+        metrics = {"n_objects": int(offset), "n_train_objects": int(len(tr)), "n_test_objects": int(len(te)),
+                   "train_by_class": {int(c): int((y[tr] == c).sum()) for c in CLASSES},
+                   "cv_macro_f1_mean": float(np.mean(cv)) if cv else None,
+                   "cv_macro_f1_sd": float(np.std(cv)) if cv else None, "cv_folds": len(cv),
+                   "importance_top20": sorted(zip(feat_names, model.feature_importances_.round(4).tolist()),
+                                              key=lambda t: -t[1])[:20],
+                   "params": {"obj_ha": obj_ha, "compactness": compactness, "tile": tile, "trees": trees,
+                              "seed": seed, "seg_bands": SEG_BANDS, "purity_a": PURITY_A, "purity_b": PURITY_B},
+                   "note": "Chỉ số trên khối kiểm tra là mức khớp với nhãn A/B, chưa phải độ chính xác bản đồ (dùng mẫu C + olofsson.py)."}
+        if len(te):
+            p_te = model.predict(X[te])
+            metrics |= {"test_macro_f1": float(f1_score(y[te], p_te, average="macro")),
+                        "test_oa": float((p_te == y[te]).mean()),
+                        "test_confusion": confusion_matrix(y[te], p_te, labels=CLASSES).tolist()}
+        else:
+            log.warning("Không có đối tượng nhãn nào trong khối kiểm tra")
+
+        cls_prof = prof | {"dtype": "uint8"}
+        with rasterio.open(out / "segments.tif") as seg, rasterio.open(out / "lulc_obia_2026.tif", "w", **cls_prof) as dst:
+            for _, win in seg.block_windows(1):
+                dst.write(pred[seg.read(1, window=win)][None], window=win)
+            dst.write_colormap(1, {0: (0, 0, 0, 0), 1: (255, 252, 130, 255), 2: (255, 240, 180, 255),
+                                   3: (255, 210, 160, 255), 4: (170, 255, 50, 255), 5: (180, 255, 180, 255),
+                                   6: (200, 210, 160, 255), 7: (180, 255, 255, 255), 8: (255, 160, 255, 255),
+                                   9: (230, 230, 200, 255)})
+        write_sample_c(out / "lulc_obia_2026.tif", out / "mau_C_phan_tang.csv", seed)
+        area = np.bincount(pred[1:], weights=X[:, feat_names.index("area_px")], minlength=10) * px_area_ha
+        metrics["map_area_ha_by_class"] = {int(c): round(float(area[c]), 2) for c in CLASSES}
+        np.savez_compressed(out / "objects.npz", X=X, y=y, pred=pred[1:], xy=xy, blk_hash=h, feat_names=feat_names)
+        (out / "area_by_class.csv").write_text("class,area_ha\n" + "".join(f"{c},{area[c]:.2f}\n" for c in CLASSES),
+                                               encoding="utf-8")
+        (out / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
+        log.info("Xong (%.0f s): %s", time.time() - t0, out)
+        return metrics
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--stack", type=Path, required=True)
+    ap.add_argument("--train", type=Path, nargs="*", default=[], help="GeoJSON mẫu B xuất từ công cụ web")
+    ap.add_argument("--labels-a", type=Path, help="raster nhãn tự động A (1..9) xuất từ GEE, tùy chọn")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--obj-ha", type=float, default=1.0, help="kích thước đối tượng trung bình (ha); thử 0.5, 1, 2")
+    ap.add_argument("--compactness", type=float, default=0.1)
+    ap.add_argument("--tile", type=int, default=2048, help="giảm nếu thiếu RAM (khoảng 0,4 GB mỗi 1024² với 50 kênh int16)")
+    ap.add_argument("--trees", type=int, default=300)
+    ap.add_argument("--seed", type=int, default=42)
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    if not a.train and not a.labels_a:
+        ap.error("cần --train hoặc --labels-a")
+    m = run(a.stack, a.train, a.labels_a, a.out, a.obj_ha, a.compactness, a.tile, a.trees, seed=a.seed)
+    print(json.dumps({k: m[k] for k in ("n_objects", "n_train_objects", "cv_macro_f1_mean", "cv_macro_f1_sd")}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

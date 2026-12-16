@@ -2,6 +2,8 @@
  * BẢN ĐỒ LỚP PHỦ SỬ DỤNG ĐẤT TỈNH ĐIỆN BIÊN NĂM 2026
  * Đầu vào: tệp chồng đặc trưng xử lý trên máy từ S2 L1C + S1 GRD + DEM (README, mục "Hợp đồng kênh"),
  * tải lên làm asset. Không dùng sản phẩm L2A.
+ * Vai trò: (1) xuất raster nhãn tự động A cho phân loại đối tượng (local/obia.py, mô hình chính);
+ * (2) chạy Random Forest theo điểm ảnh làm đường cơ sở để so với OBIA (thí nghiệm E-pixel).
  * Nhãn: A = tự động từ các sản phẩm tham khảo đồng thuận; B = mẫu từ công cụ web (tùy chọn).
  * Lớp: 1 LUA, 2 HNK, 3 CLN, 4 rừng tự nhiên, 5 rừng trồng, 6 cây bụi/cỏ, 7 mặt nước, 8 xây dựng, 9 đất trống
  *****************************************************************/
@@ -100,6 +102,9 @@ var metrics = ee.Feature(null, {
 Export.table.toDrive({collection: ee.FeatureCollection([metrics]), description: 'DB2026_metrics', folder: FOLDER, fileFormat: 'GeoJSON'});
 Export.image.toDrive({image: mapped, description: 'DB2026_LULC_20m', folder: FOLDER, region: aoi,
   scale: SCALE, crs: UTM, maxPixels: 1e13, fileFormat: 'GeoTIFF', formatOptions: {cloudOptimized: true}});
+// Nhãn A cho local/obia.py (0 = chưa có nhãn); obia.py tự nắn về lưới tệp chồng
+Export.image.toDrive({image: labelA.unmask(0).clip(aoi).toByte(), description: 'DB2026_labelA_20m', folder: FOLDER,
+  region: aoi, scale: SCALE, crs: UTM, maxPixels: 1e13, fileFormat: 'GeoTIFF', formatOptions: {cloudOptimized: true}});
 // Mẫu phân tầng cho tập C: nhập vào công cụ web, chế độ đánh giá mù
 Export.table.toDrive({
   collection: mapped.stratifiedSample({numPoints: 0, classBand: 'class', region: aoi, scale: SCALE, projection: UTM,
