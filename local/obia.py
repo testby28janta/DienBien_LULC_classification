@@ -36,6 +36,24 @@ BLOCK_M, TEST_PCT = 5000, 20          # phải khớp với docs/index.html và 
 PURITY_A, PURITY_B = 0.8, 0.7          # tỷ lệ tối thiểu của lớp trội trong đối tượng để nhận nhãn
 
 
+PARENT_FACTOR = 4                      # đối tượng cấp cha lớn gấp 4 lần cấp con (ngữ cảnh đa thang)
+
+
+def segment(img: np.ndarray, valid: np.ndarray, target_px: float, compactness: float) -> np.ndarray:
+    """SLIC trên ảnh đã chuẩn hóa (kênh, hàng, cột); trả nhãn liên tục 1..n, 0 là nodata."""
+    if valid.sum() < 2:
+        return np.zeros(valid.shape, np.int32)
+    lbl = slic(np.moveaxis(img, 0, -1), n_segments=max(1, int(valid.sum() / target_px)),
+               compactness=compactness, mask=valid, start_label=1, channel_axis=-1)
+    # đánh số lại liên tục 1..n (0 giữ cho nodata) để hàng đặc trưng khớp đúng mã đối tượng
+    return np.unique(np.concatenate([[0], lbl.ravel()]), return_inverse=True)[1][1:].reshape(lbl.shape).astype(np.int32)
+
+
+def scale_for_seg(data: np.ndarray, seg_idx: list[int], lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
+    """Chuẩn hóa các kênh phân đoạn về 0..1 theo thang chung toàn ảnh."""
+    return np.clip((data[[i - 1 for i in seg_idx]].astype(np.float32) - lo[:, None, None]) / (hi - lo)[:, None, None], 0, 1)
+
+
 def blk_hash(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     """Mã băm khối 5 km (0..99) từ tọa độ UTM 48N; dưới TEST_PCT là khối kiểm tra."""
     bx, by = np.floor(x / BLOCK_M).astype(np.int64), np.floor(y / BLOCK_M).astype(np.int64)
@@ -161,25 +179,26 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                     win = Window(c0, r0, min(tile, src.width - c0), min(tile, src.height - r0))
                     data = src.read(window=win, masked=True)
                     valid = ~np.ma.getmaskarray(data).any(axis=0)
-                    lbl = np.zeros(valid.shape, np.int32)
-                    if valid.sum() >= 2:
-                        img = np.clip((data[[i - 1 for i in seg_idx]].filled(0).astype(np.float32)
-                                       - lo[:, None, None]) / (hi - lo)[:, None, None], 0, 1)
-                        lbl = slic(np.moveaxis(img, 0, -1), n_segments=max(1, int(valid.sum() / target_px)),
-                                   compactness=compactness, mask=valid, start_label=1, channel_axis=-1)
-                        # đánh số lại liên tục 1..n (0 giữ cho nodata) để hàng đặc trưng khớp đúng mã đối tượng
-                        lbl = np.unique(np.concatenate([[0], lbl.ravel()]), return_inverse=True)[1][1:].reshape(lbl.shape).astype(np.int32)
+                    img = scale_for_seg(data.filled(0), seg_idx, lo, hi)
+                    lbl = segment(img, valid, target_px, compactness)
                     n = int(lbl.max())
                     if n:
                         st = object_stats(lbl, data.filled(0), n)[1:]
                         sh = shape_stats(lbl, n)[1:]
+                        # cấp cha: phân đoạn thô hơn trên cùng ô; mỗi đối tượng con lấy trung bình kênh của cha chứa tâm nó
+                        par = segment(img, valid, target_px * PARENT_FACTOR, compactness)
+                        pst = object_stats(par, data.filled(0), int(par.max()))[:, ::2]
+                        rc = np.clip(np.round(sh[:, 2:4]).astype(int), 0, np.array(lbl.shape) - 1)
+                        pid = par[rc[:, 0], rc[:, 1]]
+                        # tâm rơi ra ngoài vùng hợp lệ (đối tượng lõm) thì dùng chính trung bình của đối tượng
+                        pfeat = np.where((pid > 0)[:, None], pst[pid], st[:, ::2])
                         lb = pick_label(label_counts(lbl, lab_b[r0:r0 + win.height, c0:c0 + win.width], n), PURITY_B, 0.0)[1:]
                         if a_src is not None:
                             la = a_src.read(1, window=win)
                             la = np.where((la >= 1) & (la <= 9), la, 0).astype(np.int64)
                             lb = np.where(lb > 0, lb, pick_label(label_counts(lbl, la, n), PURITY_A, 0.8)[1:])
                         xs, ys = rasterio.transform.xy(src.transform, sh[:, 2] + r0, sh[:, 3] + c0)
-                        feats.append(np.column_stack([st, sh[:, :2]]).astype(np.float32))
+                        feats.append(np.column_stack([st, sh[:, :2], pfeat]).astype(np.float32))
                         lab_obj.append(lb)
                         cen.append(np.column_stack([xs, ys]))
                         lbl = np.where(lbl > 0, lbl + offset, 0)
@@ -188,7 +207,8 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
             log.info("Phân đoạn xong: %d đối tượng (%.0f s)", offset, time.time() - t0)
 
         X, y, xy = np.concatenate(feats), np.concatenate(lab_obj), np.concatenate(cen)
-        feat_names = [f"{b}_{s}" for b in names for s in ("mean", "std")] + ["area_px", "elongation"]
+        feat_names = ([f"{b}_{s}" for b in names for s in ("mean", "std")] + ["area_px", "elongation"]
+                      + [f"{b}_parent_mean" for b in names])
         h = blk_hash(xy[:, 0], xy[:, 1])
         bx = np.floor(xy[:, 0] / BLOCK_M).astype(np.int64) * 100000 + np.floor(xy[:, 1] / BLOCK_M).astype(np.int64)
 
@@ -220,7 +240,7 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                    "cv_macro_f1_sd": float(np.std(cv)) if cv else None, "cv_folds": len(cv),
                    "importance_top20": sorted(zip(feat_names, model.feature_importances_.round(4).tolist()),
                                               key=lambda t: -t[1])[:20],
-                   "params": {"obj_ha": obj_ha, "compactness": compactness, "tile": tile, "trees": trees,
+                   "params": {"obj_ha": obj_ha, "parent_factor": PARENT_FACTOR, "compactness": compactness, "tile": tile, "trees": trees,
                               "seed": seed, "seg_bands": SEG_BANDS, "purity_a": PURITY_A, "purity_b": PURITY_B},
                    "note": "Chỉ số trên khối kiểm tra là mức khớp với nhãn A/B, chưa phải độ chính xác bản đồ (dùng mẫu C + olofsson.py)."}
         if len(te):

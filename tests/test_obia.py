@@ -95,6 +95,8 @@ def test_obia_with_points_multi_tile(tmp_path):
     assert c[0] == "id,lon,lat,map_class" and len(c) > 100      # 4 lớp có trên bản đồ, mỗi lớp đủ chỗ cho chỉ tiêu
     assert {r.split(",")[3] for r in c[1:]} <= {"1", "4", "6", "7"}
     assert m["n_objects"] > 100 and sum(m["train_by_class"].values()) > 0
+    X = np.load(tmp_path / "out/objects.npz")["X"]
+    assert X.shape[1] == 3 * 7 + 2 and np.isfinite(X).all()    # mean, std, cha cho 7 kênh + diện tích, độ thuôn
     area = dict(line.split(",") for line in (tmp_path / "out/area_by_class.csv").read_text().splitlines()[1:])
     assert abs(sum(map(float, area.values())) - H * (W - 5) * 0.04) < 1e-6   # tổng diện tích = vùng hợp lệ
 
