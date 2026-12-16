@@ -18,3 +18,5 @@ __pycache__/
 venv/
 .vscode/
 .idea/
+# Bảng đặc trưng đối tượng (có thể hàng trăm MB)
+*.npz

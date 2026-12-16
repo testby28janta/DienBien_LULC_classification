@@ -1,6 +1,6 @@
 # Bản đồ lớp phủ sử dụng đất tỉnh Điện Biên năm 2026
 
-Bản đồ 9 lớp, 20 m, từ Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DEM xử lý trên máy; phân loại Random Forest; độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014); quy đổi sang mã loại đất Thông tư 08/2024/TT-BTNMT (sửa đổi bởi Thông tư 23/2025/TT-BNNMT). Đây là bản đồ lớp phủ tham khảo, không thay thế bản đồ hiện trạng sử dụng đất pháp lý.
+Bản đồ 9 lớp, 20 m, từ Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DEM xử lý trên máy; phân loại có giám sát dựa trên đối tượng (OBIA: phân đoạn SLIC, Random Forest trên đối tượng); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014); quy đổi sang mã loại đất Thông tư 08/2024/TT-BTNMT (sửa đổi bởi Thông tư 23/2025/TT-BNNMT). Đây là bản đồ lớp phủ tham khảo, không thay thế bản đồ hiện trạng sử dụng đất pháp lý.
 
 **Công cụ chọn mẫu trên web:** https://testby28janta.github.io/DienBien_LULC_classification/
 
@@ -11,8 +11,8 @@ Bản đồ 9 lớp, 20 m, từ Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DE
 | 1 | Ranh giới và dữ liệu bổ trợ | `data/DATA_SOURCES.md`, `docs/data/` | Chờ ranh chính thức 45 xã |
 | 2 | Tổ hợp đặc trưng 2026 trên máy từ L1C, S1, DEM | `local/` | Chưa viết script; hợp đồng kênh ở dưới |
 | 3 | Mẫu A (tự động), B (công cụ web), C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
-| 4 | Random Forest, thí nghiệm E0 đến E7, kiểm định khối 5 km | `gee/dienbien_lulc_2026.js` | Script có, chưa chạy trên asset thật |
-| 5 | Bản đồ 2026 và hậu xử lý | `gee/` | Như bước 4 |
+| 4 | OBIA: phân đoạn, đặc trưng đối tượng, Random Forest, kiểm định chéo theo khối 5 km | `local/obia.py` (chính); `gee/` (nhãn A, đường cơ sở theo điểm ảnh) | Có kiểm thử trên ảnh tổng hợp, chưa chạy dữ liệu thật |
+| 5 | Bản đồ 2026 (mỗi đối tượng một lớp, nên không cần lọc mảnh nhỏ) | `local/obia.py` | Như bước 4 |
 | 6 | Độ chính xác, diện tích hiệu chỉnh | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
 | 7 | Quy đổi mã đất, thống kê 45 xã | | Chưa làm |
 | 8 | Biên tập bản đồ VN-2000 (EPSG:9205) | | Chưa làm |
@@ -59,9 +59,14 @@ FLOOD = LSWI − NDVI. Phản xạ S2 L1C quy đổi bằng `(DN + RADIO_ADD_OFF
    python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands VV_wet,VH_wet,VHVV_wet --range -2500 0 --name s1_mua_mua
    ```
    Rồi commit `docs/tiles/` và `docs/layers.json`.
-3. GEE: tải tệp chồng lên làm asset, tải mẫu B (GeoJSON) làm table asset, sửa hai đường dẫn đầu `gee/dienbien_lulc_2026.js`, chạy và bấm Run các task.
-4. Đánh giá: nhập `DB2026_mau_C.csv` vào công cụ web (tập C), gán nhãn mù, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv`.
-5. Kiểm thử: `pip install -r requirements.txt` rồi `python -m pytest -q`.
+3. GEE (nhãn A và đường cơ sở theo điểm ảnh): tải tệp chồng lên làm asset, tải mẫu B (GeoJSON) làm table asset, sửa hai đường dẫn đầu `gee/dienbien_lulc_2026.js`, chạy và bấm Run các task; tải `DB2026_labelA_20m.tif` về máy.
+4. Phân loại đối tượng (mô hình chính):
+   ```
+   python local/obia.py --stack D:/dienbien/dienbien_features_2026.tif --train data/samples/mau_B.geojson --labels-a D:/dienbien/DB2026_labelA_20m.tif --out runs/2027-01_obia_1ha --obj-ha 1
+   ```
+   Ra `lulc_obia_2026.tif`, `segments.tif`, `metrics.json` (macro-F1 kiểm định chéo theo khối), `area_by_class.csv`, `objects.npz`, `mau_C_phan_tang.csv`. Chạy lại với `--obj-ha 0.5` và `2` để chọn thang phân đoạn theo macro-F1. Thiếu RAM thì giảm `--tile`.
+5. Đánh giá: nhập `mau_C_phan_tang.csv` (rút ngẫu nhiên phân tầng trên bản đồ OBIA) vào công cụ web (tập C), gán nhãn mù, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv`.
+6. Kiểm thử: `pip install -r requirements.txt` rồi `python -m pytest -q`.
 
 ## Bật GitHub Pages (một lần)
 
@@ -72,3 +77,5 @@ Settings → Pages → Build and deployment → Source: *Deploy from a branch* �
 - Olofsson, P. et al. (2014). Good practices for estimating area and assessing accuracy of land change. *Remote Sensing of Environment* 148, 42-57. https://doi.org/10.1016/j.rse.2014.02.015
 - Breiman, L. (2001). Random Forests. *Machine Learning* 45, 5-32. https://doi.org/10.1023/A:1010933404324
 - Roberts, D. R. et al. (2017). Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography* 40, 913-929. https://doi.org/10.1111/ecog.02881
+- Achanta, R. et al. (2012). SLIC superpixels compared to state-of-the-art superpixel methods. *IEEE TPAMI* 34(11), 2274-2282. https://doi.org/10.1109/TPAMI.2012.120
+- Blaschke, T. (2010). Object based image analysis for remote sensing. *ISPRS Journal of Photogrammetry and Remote Sensing* 65(1), 2-16. https://doi.org/10.1016/j.isprsjprs.2009.06.004
