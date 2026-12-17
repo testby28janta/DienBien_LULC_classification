@@ -1,6 +1,6 @@
 # Bản đồ lớp phủ sử dụng đất tỉnh Điện Biên năm 2026
 
-Bản đồ 9 lớp, 20 m, từ Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DEM xử lý trên máy; phân loại có giám sát dựa trên đối tượng địa lý (GEOBIA: phân đoạn SLIC có tối ưu tham số, đặc trưng đối tượng hai cấp, Random Forest trên đối tượng); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014); quy đổi sang mã loại đất Thông tư 08/2024/TT-BTNMT (sửa đổi bởi Thông tư 23/2025/TT-BNNMT). Đây là bản đồ lớp phủ tham khảo, không thay thế bản đồ hiện trạng sử dụng đất pháp lý.
+Bản đồ 9 lớp, 20 m, từ Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DEM xử lý trên máy; phân loại có giám sát dựa trên đối tượng địa lý (GEOBIA: phân đoạn SLIC có tối ưu tham số, đặc trưng đối tượng hai cấp, Random Forest trên đối tượng); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014); quy đổi sang mã loại đất Thông tư 08/2024/TT-BTNMT (sửa đổi bởi Thông tư 23/2025/TT-BNNMT). Ngoài ảnh Sentinel-1, Sentinel-2 và DEM Copernicus tự xử lý, đề tài chỉ dùng nguồn dữ liệu Việt Nam (lô rừng, ranh giới, số liệu kiểm kê); không dùng sản phẩm phân loại toàn cầu. Đây là bản đồ lớp phủ tham khảo, không thay thế bản đồ hiện trạng sử dụng đất pháp lý.
 
 **Công cụ chọn mẫu trên web:** https://testby28janta.github.io/DienBien_LULC_classification/
 
@@ -10,9 +10,9 @@ Bản đồ 9 lớp, 20 m, từ Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DE
 | --- | --- | --- | --- |
 | 1 | Ranh giới và dữ liệu bổ trợ (ranh 45 xã, lô rừng 2024 từ tnr.vnforest.gov.vn) | `local/tai_du_lieu_rung.py`, `data/DATA_SOURCES.md` | Script có kiểm thử; chưa tải toàn bộ |
 | 2 | Tổ hợp đặc trưng 2026 trên máy từ L1C, S1, DEM | `local/` | Chưa viết script; hợp đồng kênh ở dưới |
-| 3 | Mẫu A (tự động), B (công cụ web), C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
+| 3 | Nhãn lô rừng 2024 (rừng tự nhiên, rừng trồng, cây tái sinh, mặt nước), mẫu B (công cụ web, mọi lớp), mẫu C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
 | 4a | Chọn tham số phân đoạn: Johnson & Xie (không tham chiếu), Clinton (theo đa giác mẫu B) | `local/seg_eval.py` | Có kiểm thử trên ảnh tổng hợp |
-| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km | `local/obia.py` (chính); `gee/` (nhãn A, đường cơ sở theo điểm ảnh) | Có kiểm thử trên ảnh tổng hợp, chưa chạy dữ liệu thật |
+| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km | `local/obia.py` (chính); `gee/` (đường cơ sở theo điểm ảnh) | Có kiểm thử trên ảnh tổng hợp, chưa chạy dữ liệu thật |
 | 5 | Bản đồ 2026 (mỗi đối tượng một lớp, nên không cần lọc mảnh nhỏ) | `local/obia.py` | Như bước 4 |
 | 6 | Độ chính xác, diện tích hiệu chỉnh | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
 | 7 | Quy đổi mã đất, thống kê 45 xã | | Chưa làm |
@@ -69,7 +69,7 @@ FLOOD = LSWI − NDVI. Phản xạ S2 L1C quy đổi bằng `(DN + RADIO_ADD_OFF
    python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands VV_wet,VH_wet,VHVV_wet --range -2500 0 --name s1_mua_mua
    ```
    Rồi commit `docs/tiles/` và `docs/layers.json`.
-4. GEE (nhãn A và đường cơ sở theo điểm ảnh): tải tệp chồng lên làm asset, tải mẫu B (GeoJSON) làm table asset, sửa hai đường dẫn đầu `gee/dienbien_lulc_2026.js`, chạy và bấm Run các task; tải `DB2026_labelA_20m.tif` về máy.
+4. GEE (tùy chọn, chỉ cho đường cơ sở P0 theo điểm ảnh): tải tệp chồng, ranh tỉnh và `nhan_rung_2024.tif` lên làm asset, mẫu B làm table asset, sửa các đường dẫn đầu `gee/dienbien_lulc_2026.js`, chạy và bấm Run các task.
 5. Chọn tham số phân đoạn (chạy trước, khi đã có vài chục đa giác mẫu B):
    ```
    python local/seg_eval.py --stack D:/dienbien/dienbien_features_2026.tif --train data/samples/mau_B.geojson --out runs/2027-01_seg_eval
@@ -77,7 +77,7 @@ FLOOD = LSWI − NDVI. Phản xạ S2 L1C quy đổi bằng `(DN + RADIO_ADD_OFF
    Ra `seg_eval.csv` cho mọi tổ hợp kích thước đối tượng (0,25 đến 4 ha) và compactness; ưu tiên D nhỏ nhất khi có đa giác tham chiếu, GS nhỏ nhất khi chưa có. Ghi lý do chọn vào `runs/`.
 6. Phân loại đối tượng (mô hình chính), với tham số vừa chọn:
    ```
-   python local/obia.py --stack D:/dienbien/dienbien_features_2026.tif --train data/samples/mau_B.geojson --labels-a D:/dienbien/DB2026_labelA_20m.tif --out runs/2027-01_obia_1ha --obj-ha 1
+   python local/obia.py --stack D:/dienbien/dienbien_features_2026.tif --train data/samples/mau_B.geojson --labels-a D:/dienbien/nhan_rung_2024.tif --out runs/2027-01_obia_1ha --obj-ha 1
    ```
    Ra `lulc_obia_2026.tif`, `segments.tif`, `metrics.json` (macro-F1 kiểm định chéo theo khối), `area_by_class.csv`, `objects.npz`, `mau_C_phan_tang.csv`. So thêm hai thang lân cận bằng macro-F1 kiểm định chéo theo khối. Thiếu RAM thì giảm `--tile`.
 7. Đánh giá: nhập `mau_C_phan_tang.csv` (rút ngẫu nhiên phân tầng trên bản đồ OBIA) vào công cụ web (tập C), gán nhãn mù, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv`.

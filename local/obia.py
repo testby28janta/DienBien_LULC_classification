@@ -1,12 +1,12 @@
 """Phân loại có giám sát dựa trên đối tượng (OBIA) cho tệp chồng đặc trưng Điện Biên 2026.
 
 Các bước: phân đoạn SLIC theo ô -> đặc trưng đối tượng (trung bình, độ lệch chuẩn mọi kênh, diện tích,
-độ thuôn) -> nhãn đối tượng từ mẫu B (công cụ web) và nhãn tự động A (tùy chọn, có kiểm tra độ thuần)
+độ thuôn) -> nhãn đối tượng từ mẫu B (công cụ web) và raster nhãn lô rừng 2024 (tùy chọn, có kiểm tra độ thuần)
 -> chia theo khối 5 km (cùng công thức băm với docs/index.html và gee/) -> Random Forest, kiểm định chéo
 theo khối -> bản đồ phân loại COG uint8.
 
     python local/obia.py --stack D:/dienbien/dienbien_features_2026.tif ^
-        --train data/samples/mau_B_2026.geojson --labels-a D:/dienbien/labelA_2026.tif --out runs/2027-01_obia
+        --train data/samples/mau_B_2026.geojson --labels-a D:/dienbien/nhan_rung_2024.tif --out runs/2027-01_obia
 """
 from __future__ import annotations
 
@@ -242,7 +242,7 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                                               key=lambda t: -t[1])[:20],
                    "params": {"obj_ha": obj_ha, "parent_factor": PARENT_FACTOR, "compactness": compactness, "tile": tile, "trees": trees,
                               "seed": seed, "seg_bands": SEG_BANDS, "purity_a": PURITY_A, "purity_b": PURITY_B},
-                   "note": "Chỉ số trên khối kiểm tra là mức khớp với nhãn A/B, chưa phải độ chính xác bản đồ (dùng mẫu C + olofsson.py)."}
+                   "note": "Chỉ số trên khối kiểm tra là mức khớp với nhãn lô rừng và mẫu B, chưa phải độ chính xác bản đồ (dùng mẫu C + olofsson.py)."}
         if len(te):
             p_te = model.predict(X[te])
             metrics |= {"test_macro_f1": float(f1_score(y[te], p_te, average="macro")),
@@ -274,7 +274,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stack", type=Path, required=True)
     ap.add_argument("--train", type=Path, nargs="*", default=[], help="GeoJSON mẫu B xuất từ công cụ web")
-    ap.add_argument("--labels-a", type=Path, help="raster nhãn tự động A (1..9) xuất từ GEE, tùy chọn")
+    ap.add_argument("--labels-a", type=Path, help="raster nhãn 1..9 trên lưới tệp chồng, vd nhan_rung_2024.tif từ lô rừng; tùy chọn")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--obj-ha", type=float, default=1.0, help="kích thước đối tượng trung bình (ha); thử 0.5, 1, 2")
     ap.add_argument("--compactness", type=float, default=0.1)
