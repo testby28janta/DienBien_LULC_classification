@@ -8,7 +8,7 @@ Bản đồ 9 lớp, 20 m, từ Sentinel-2 L1C, Sentinel-1 GRD và Copernicus DE
 
 | Bước | Nội dung | Nơi trong repo | Trạng thái |
 | --- | --- | --- | --- |
-| 1 | Ranh giới và dữ liệu bổ trợ | `data/DATA_SOURCES.md`, `docs/data/` | Chờ ranh chính thức 45 xã |
+| 1 | Ranh giới và dữ liệu bổ trợ (ranh 45 xã, lô rừng 2024 từ tnr.vnforest.gov.vn) | `local/tai_du_lieu_rung.py`, `data/DATA_SOURCES.md` | Script có kiểm thử; chưa tải toàn bộ |
 | 2 | Tổ hợp đặc trưng 2026 trên máy từ L1C, S1, DEM | `local/` | Chưa viết script; hợp đồng kênh ở dưới |
 | 3 | Mẫu A (tự động), B (công cụ web), C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
 | 4a | Chọn tham số phân đoạn: Johnson & Xie (không tham chiếu), Clinton (theo đa giác mẫu B) | `local/seg_eval.py` | Có kiểm thử trên ảnh tổng hợp |
@@ -53,26 +53,35 @@ FLOOD = LSWI − NDVI. Phản xạ S2 L1C quy đổi bằng `(DN + RADIO_ADD_OFF
 ## Cách dùng
 
 1. Chọn mẫu: mở trang web ở trên. Mẫu lưu trong trình duyệt đang dùng; sau mỗi buổi bấm Xuất GeoJSON và đưa tệp vào `data/samples/`.
-2. Cắt tiles (OSGeo4W Shell hoặc môi trường có GDAL ≥ 3.6):
+2. Dữ liệu rừng và ranh xã (chạy trên máy bạn, khoảng 452 lần gọi, nghỉ 1 giây mỗi lần; chạy lại được nếu đứt):
+   ```
+   python local/tai_du_lieu_rung.py --out D:/dienbien/rung_2024
+   ```
+   Ra `ranh_tinh_dienbien_2025.geojson`, `ranh_xa_dienbien_2025.geojson` (45 xã, phường) và `lo_rung_dienbien_2024.geojsonl` (mỗi dòng một lô, có thêm cột `lop_goi_y`: 4 rừng tự nhiên, 5 rừng trồng, 6 có cây tái sinh, 7 mặt nước, 0 không dùng làm nhãn). Đổi sang raster nhãn trên lưới tệp chồng:
+   ```
+   ogr2ogr -t_srs EPSG:32648 lo_rung_32648.gpkg lo_rung_dienbien_2024.geojsonl
+   gdal_rasterize -a lop_goi_y -a_nodata 0 -ot Byte -tr 20 20 -te <xmin ymin xmax ymax của tệp chồng> lo_rung_32648.gpkg nhan_rung_2024.tif
+   ```
+3. Cắt tiles (OSGeo4W Shell hoặc môi trường có GDAL ≥ 3.6):
    ```
    python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands B4_dry,B3_dry,B2_dry --range 0 2500 --name s2_kho_mau_that
    python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands B11_dry,B8_dry,B4_dry --range 0 4000 --name s2_kho_gia_mau
    python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif --bands VV_wet,VH_wet,VHVV_wet --range -2500 0 --name s1_mua_mua
    ```
    Rồi commit `docs/tiles/` và `docs/layers.json`.
-3. GEE (nhãn A và đường cơ sở theo điểm ảnh): tải tệp chồng lên làm asset, tải mẫu B (GeoJSON) làm table asset, sửa hai đường dẫn đầu `gee/dienbien_lulc_2026.js`, chạy và bấm Run các task; tải `DB2026_labelA_20m.tif` về máy.
-4. Chọn tham số phân đoạn (chạy trước, khi đã có vài chục đa giác mẫu B):
+4. GEE (nhãn A và đường cơ sở theo điểm ảnh): tải tệp chồng lên làm asset, tải mẫu B (GeoJSON) làm table asset, sửa hai đường dẫn đầu `gee/dienbien_lulc_2026.js`, chạy và bấm Run các task; tải `DB2026_labelA_20m.tif` về máy.
+5. Chọn tham số phân đoạn (chạy trước, khi đã có vài chục đa giác mẫu B):
    ```
    python local/seg_eval.py --stack D:/dienbien/dienbien_features_2026.tif --train data/samples/mau_B.geojson --out runs/2027-01_seg_eval
    ```
    Ra `seg_eval.csv` cho mọi tổ hợp kích thước đối tượng (0,25 đến 4 ha) và compactness; ưu tiên D nhỏ nhất khi có đa giác tham chiếu, GS nhỏ nhất khi chưa có. Ghi lý do chọn vào `runs/`.
-5. Phân loại đối tượng (mô hình chính), với tham số vừa chọn:
+6. Phân loại đối tượng (mô hình chính), với tham số vừa chọn:
    ```
    python local/obia.py --stack D:/dienbien/dienbien_features_2026.tif --train data/samples/mau_B.geojson --labels-a D:/dienbien/DB2026_labelA_20m.tif --out runs/2027-01_obia_1ha --obj-ha 1
    ```
    Ra `lulc_obia_2026.tif`, `segments.tif`, `metrics.json` (macro-F1 kiểm định chéo theo khối), `area_by_class.csv`, `objects.npz`, `mau_C_phan_tang.csv`. So thêm hai thang lân cận bằng macro-F1 kiểm định chéo theo khối. Thiếu RAM thì giảm `--tile`.
-6. Đánh giá: nhập `mau_C_phan_tang.csv` (rút ngẫu nhiên phân tầng trên bản đồ OBIA) vào công cụ web (tập C), gán nhãn mù, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv`.
-7. Kiểm thử: `pip install -r requirements.txt` rồi `python -m pytest -q`.
+7. Đánh giá: nhập `mau_C_phan_tang.csv` (rút ngẫu nhiên phân tầng trên bản đồ OBIA) vào công cụ web (tập C), gán nhãn mù, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv`.
+8. Kiểm thử: `pip install -r requirements.txt` rồi `python -m pytest -q`.
 
 ## Bật GitHub Pages (một lần)
 
