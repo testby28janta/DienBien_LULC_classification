@@ -59,7 +59,7 @@ code{font-size:12px;overflow-wrap:anywhere}
 <div class="mute" id="toolHelp"></div>
 
 <h2>Lớp (phím 1 đến 7)</h2>
-<div class="mute">Xây dựng: ≥ 60% bề mặt là mái, đường, sân cứng → mật độ cao; 20–60% → mật độ thấp. Cây xanh đô thị chỉ gán trong 3 phường.</div>
+<div class="mute">Xây dựng: ≥ 60% bề mặt là mái, đường, sân cứng → mật độ cao; 20–60% → mật độ thấp. Forest-shrub chỉ là cây thân gỗ; cỏ, đất trống là Other land. Urban green space: cây xanh xen trong khu xây dựng của 3 phường.</div>
 <div class="cls" id="clsBtns"></div>
 
 <div class="row" style="margin-top:8px">
@@ -96,11 +96,11 @@ code{font-size:12px;overflow-wrap:anywhere}
 <script>
 {
 // 7 lớp phủ của đề tài (màu khớp local/obia.py PALETTE và gee/). Xây dựng: ước lượng bằng mắt tỷ lệ mái nhà, đường, sân bê tông
-// trong ô hoặc đa giác: >= 60% là mật độ cao, 20-60% mật độ thấp. Cây xanh đô thị chỉ gán trong ranh phường.
+// trong ô hoặc đa giác: >= 60% là mật độ cao, 20-60% mật độ thấp. Cỏ, đất trống là Other land, không phải Forest-shrub.
 const CLS = [
-  [1,'XDC','Xây dựng mật độ cao','#c0262d'],[2,'XDT','Xây dựng mật độ thấp','#f29a5c'],[3,'NN','Nông nghiệp','#f2e266'],
-  [4,'RCB','Rừng, cây bụi','#2e7d32'],[5,'MN','Mặt nước','#3b82c4'],[6,'CXDT','Cây xanh đô thị','#8fd16a'],
-  [7,'DK','Đất khác','#bdb8ad']];
+  [1,'HDB','High density buildup','#c0262d'],[2,'LDB','Low density buildup','#f29a5c'],[3,'AGR','Agriculture','#f2e266'],
+  [4,'FOR','Forest-shrub','#2e7d32'],[5,'WAT','Water surface','#3b82c4'],[6,'UGS','Urban green space','#8fd16a'],
+  [7,'OTH','Other land','#bdb8ad']];
 const TARGET = {B:200, C:50};            // mục tiêu tối thiểu mỗi lớp
 const BLOCK = 5000, TEST_PCT = 20;        // phải khớp với script GEE
 const KEY = 'db2026_samples_v1', KEY_LY = 'db2026_layers_v1';

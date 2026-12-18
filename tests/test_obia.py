@@ -9,7 +9,7 @@ from rasterio.transform import from_origin, xy
 from rasterio.warp import transform
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "local"))
-from obia import SEG_BANDS, apply_urban_rule, blk_hash, object_stats, pick_label, label_counts, run  # noqa: E402
+from obia import SEG_BANDS, apply_urban_rule, blk_hash, built_context, object_stats, pick_label, label_counts, run  # noqa: E402
 
 H = W = 320
 TR = from_origin(300000, 2440000, 20, 20)
@@ -130,9 +130,18 @@ def test_obia_urban_rule_with_ward_polygon(tmp_path):
         {"type": "Feature", "properties": {"xa": "Xã Thử"}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}]}
     (tmp_path / "xa.geojson").write_text(json.dumps(wards), encoding="utf-8")
     m = run(tmp_path / "stack.tif", [tmp_path / "b.geojson"], None, tmp_path / "out", obj_ha=0.4, tile=128, trees=50,
-            phuong=tmp_path / "xa.geojson")
+            phuong=tmp_path / "xa.geojson", urban_radius_m=10000)          # cả nửa trên đủ ngữ cảnh xây dựng
     expect = t.copy()
     expect[:H // 2][t[:H // 2] == 4] = 6
     expect[H // 2:][t[H // 2:] == 6] = 4
     check_map(tmp_path / "out", expect)
     assert m["urban_rule"] is True
+
+
+def test_built_context_needs_nearby_buildup():
+    # một cụm xây dựng ở gốc, một đối tượng cây xanh cạnh nó, một ở xa 2 km
+    xy = np.array([[0.0, 0.0], [50.0, 50.0], [150.0, 0.0], [2000.0, 2000.0]])
+    pred = np.array([1, 2, 4, 4])
+    area = np.ones(4)
+    ctx = built_context(xy, area, pred, radius_m=300)
+    assert ctx[2] >= 0.5 and ctx[3] == 0

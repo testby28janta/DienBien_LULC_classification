@@ -4,13 +4,13 @@
  * "Hợp đồng kênh"), tải lên làm asset.
  * Vai trò: chạy Random Forest theo điểm ảnh làm đường cơ sở P0 để so với GEOBIA (local/obia.py).
  * Chỉ dùng nguồn Việt Nam: ranh tỉnh và lô rừng 2024 từ tnr.vnforest.gov.vn, mẫu B từ công cụ web.
- * Lớp: 1 xây dựng mật độ cao, 2 xây dựng mật độ thấp, 3 nông nghiệp, 4 rừng và cây bụi, 5 mặt nước, 6 cây xanh đô thị,
- * 7 đất khác. Đường cơ sở này không áp luật ranh phường cho lớp 4 và 6 (obia.py --phuong có).
+ * Lớp: 1 High density buildup, 2 Low density buildup, 3 Agriculture, 4 Forest-shrub, 5 Water surface,
+ * 6 Urban green space, 7 Other land. Đường cơ sở này không áp luật ngữ cảnh đô thị cho lớp 4 và 6 (obia.py --phuong có).
  *****************************************************************/
 
 var FEATURE_ASSET = 'projects/YOUR_PROJECT/assets/dienbien_features_2026';
 var PROVINCE_ASSET = 'projects/YOUR_PROJECT/assets/ranh_tinh_dienbien_2025';   // từ local/tai_du_lieu_rung.py
-var LO_RUNG_ASSET = 'projects/YOUR_PROJECT/assets/nhan_rung_2024';            // raster lop_goi_y (3, 4, 5), xem README
+var LO_RUNG_ASSET = 'projects/YOUR_PROJECT/assets/nhan_rung_2024';            // raster lop_goi_y (3, 4, 5, 7), xem README
 var SAMPLES_B_ASSET = '';       // vd 'projects/YOUR_PROJECT/assets/mau_B_2026' (GeoJSON từ công cụ web); '' = chỉ dùng lô rừng
 var SCALE = 10, N_TREES = 200, N_PER_CLASS = 1500, TEST_PCT = 20;
 var FOLDER = 'GEE_DienBien_2026', UTM = 'EPSG:32648';
@@ -45,7 +45,7 @@ if (SAMPLES_B_ASSET !== '') {
   }).map(function (f) { return f.set('src', 'B'); });
   pts = ptsA.merge(ptsB);
   print('Diem anh mau B theo lop', ptsB.aggregate_histogram('class'));
-  // lớp 1, 2, 6, 7 chỉ có nhãn từ mẫu B
+  // lớp 1, 2, 6 chỉ có nhãn từ mẫu B
 }
 var test = pts.filter(ee.Filter.lt('blk_hash', TEST_PCT));
 var train = pts.filter(ee.Filter.gte('blk_hash', TEST_PCT));

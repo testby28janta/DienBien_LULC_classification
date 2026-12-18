@@ -1,22 +1,22 @@
 # Bản đồ lớp phủ sử dụng đất tỉnh Điện Biên năm 2026
 
-Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng bay) của bộ ảnh Kaggle KVNC, phân loại có giám sát dựa trên đối tượng địa lý (GEOBIA: phân đoạn SLIC có tối ưu tham số, đặc trưng đối tượng hai cấp, Random Forest trên đối tượng, luật ranh phường cho cây xanh đô thị); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014). Nguồn bổ trợ chỉ dùng dữ liệu Việt Nam (lô rừng 2024, ranh 45 xã, phường); không dùng sản phẩm phân loại toàn cầu. Đây là bản đồ lớp phủ, không quy đổi sang mã loại đất pháp lý.
+Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng bay) của bộ ảnh Kaggle KVNC, phân loại có giám sát dựa trên đối tượng địa lý (GEOBIA: phân đoạn SLIC có tối ưu tham số, đặc trưng đối tượng hai cấp, Random Forest trên đối tượng, luật ngữ cảnh đô thị cho Urban green space); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014). Nguồn bổ trợ chỉ dùng dữ liệu Việt Nam (lô rừng 2024, ranh 45 xã, phường); không dùng sản phẩm phân loại toàn cầu. Đây là bản đồ lớp phủ, không quy đổi sang mã loại đất pháp lý.
 
 **Công cụ chọn mẫu trên web:** https://testby28janta.github.io/DienBien_LULC_classification/
 
 ## Hệ thống lớp
 
-| Mã | Lớp | Định nghĩa dùng khi gán mẫu |
-| --- | --- | --- |
-| 1 | High density buildup (xây dựng mật độ cao) | Mái nhà, đường, sân cứng chiếm từ 60% đối tượng trở lên |
-| 2 | Low density buildup (xây dựng mật độ thấp) | Bề mặt xây dựng 20 đến 60%, xen vườn, cây |
-| 3 | Agriculture (nông nghiệp) | Lúa, màu, nương, cây lâu năm, ruộng đang bỏ hóa trong vụ |
-| 4 | Forest-shrub (rừng, cây bụi) | Rừng tự nhiên, rừng trồng, cây bụi, cỏ tự nhiên, ngoài ranh phường |
-| 5 | Water surface (mặt nước) | Sông, suối, hồ, hồ thủy điện, ao |
-| 6 | Urban green space (cây xanh đô thị) | Cây xanh, thảm cỏ, mặt thực vật trong 3 phường (Điện Biên Phủ, Mường Thanh, Mường Lay) |
-| 7 | Other land (đất khác) | Đất trống, đá lộ, bãi cát, đất đang san lấp, mỏ |
+| Mã | Lớp | Định nghĩa dùng khi gán mẫu | Nhãn từ lô rừng 2024 |
+| --- | --- | --- | --- |
+| 1 | High density buildup | Mái nhà, đường, sân cứng chiếm từ 60% đối tượng trở lên | Không |
+| 2 | Low density buildup | Bề mặt xây dựng 20 đến 60%, xen vườn, cây; gồm các bản | Không |
+| 3 | Agriculture | Lúa, màu, nương đang canh tác, cây lâu năm (cà phê, mắc ca, cây ăn quả) | maldlr 93 đến 96 |
+| 4 | Forest-shrub | Thực vật thân gỗ: rừng tự nhiên, rừng trồng, cây bụi, đất có cây gỗ tái sinh | maldlr 1 đến 76, 83 đến 86 |
+| 5 | Water surface | Sông, suối, hồ, hồ thủy điện, ao | maldlr 97 |
+| 6 | Urban green space | Cây xanh, thảm cỏ, công viên xen trong khu xây dựng của 3 phường | Không |
+| 7 | Other land | Đất trống, đồi cỏ, trảng cỏ (DT1), đá lộ, bãi cát, đất san lấp, mỏ | maldlr 87 đến 92 (DT1) |
 
-Lớp 4 và 6 cùng là thảm thực vật; `obia.py --phuong` gán 6 cho đối tượng thực vật có tâm trong phường và 4 cho phần còn lại. Ruộng lúa trong phường vẫn là lớp 3.
+Lớp 4 và 6 cùng là cây xanh. `obia.py --phuong` gán 6 cho đối tượng cây xanh có tâm trong 3 phường (Điện Biên Phủ, Mường Thanh, Mường Lay) và quanh nó trong 300 m có từ 20% diện tích là lớp 1, 2; còn lại là 4. Chỉ dùng ranh phường thì sai, vì phường sau sáp nhập chứa nhiều đồi rừng. Hai ngưỡng 300 m và 20% là quy ước, cần xem lại trên bản đồ 3 phường. Ruộng lúa trong phường vẫn là lớp 3.
 
 ## Quy trình và trạng thái
 
@@ -24,9 +24,9 @@ Lớp 4 và 6 cùng là thảm thực vật; `obia.py --phuong` gán 6 cho đố
 | --- | --- | --- | --- |
 | 1 | Ranh 45 xã, phường và lô rừng 2024 từ tnr.vnforest.gov.vn | `local/tai_du_lieu_rung.py`, `data/DATA_SOURCES.md` | Script có kiểm thử; lô rừng đã tải trong trình duyệt, chưa xuất tệp |
 | 2 | Tổ hợp đặc trưng 2026 trên máy từ ảnh Kaggle (S2 L2A, S1 RTC hai hướng, DEM) | `local/` | Chưa viết script; hợp đồng kênh ở dưới |
-| 3 | Nhãn lô rừng 2024 (rừng và cây bụi, nông nghiệp, mặt nước), mẫu B (công cụ web, mọi lớp), mẫu C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
+| 3 | Nhãn lô rừng 2024 (Forest-shrub, Agriculture, Water surface, Other land), mẫu B (công cụ web, mọi lớp), mẫu C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
 | 4a | Chọn tham số phân đoạn: Johnson & Xie (không tham chiếu), Clinton (theo đa giác mẫu B) | `local/seg_eval.py` | Có kiểm thử trên ảnh tổng hợp |
-| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km, luật ranh phường | `local/obia.py` (chính); `gee/` (đường cơ sở theo điểm ảnh) | Có kiểm thử trên ảnh tổng hợp, chưa chạy dữ liệu thật |
+| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km, luật ngữ cảnh đô thị | `local/obia.py` (chính); `gee/` (đường cơ sở theo điểm ảnh) | Có kiểm thử trên ảnh tổng hợp, chưa chạy dữ liệu thật |
 | 5 | Độ chính xác, diện tích hiệu chỉnh (UA, PA, OA, diện tích, CI 95%) | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
 | 6 | Thống kê 7 lớp theo 45 xã, phường | | Chưa làm |
 | 7 | Biên tập bản đồ VN-2000 (EPSG:9205) | | Chưa làm |
@@ -80,7 +80,7 @@ Giới hạn thời gian: S1 có từ tháng 6 đến tháng 12/2026, S2 chỉ c
    ```
    python local/tai_du_lieu_rung.py --out D:/dienbien/rung_2024
    ```
-   Ra `ranh_tinh_dienbien_2025.geojson`, `ranh_xa_dienbien_2025.geojson` (45 xã, phường) và `lo_rung_dienbien_2024.geojsonl` (mỗi dòng một lô, có thêm cột `lop_goi_y`: 4 rừng và cây bụi gồm rừng tự nhiên, rừng trồng, đất có cây tái sinh; 3 nông nghiệp; 5 mặt nước; 0 không dùng làm nhãn). Đổi sang raster nhãn trên lưới tệp chồng:
+   Ra `ranh_tinh_dienbien_2025.geojson`, `ranh_xa_dienbien_2025.geojson` (45 xã, phường) và `lo_rung_dienbien_2024.geojsonl` (mỗi dòng một lô, có thêm cột `lop_goi_y` theo bảng Hệ thống lớp; 0 không dùng làm nhãn). Đổi sang raster nhãn trên lưới tệp chồng:
    ```
    ogr2ogr -t_srs EPSG:32648 lo_rung_32648.gpkg lo_rung_dienbien_2024.geojsonl
    gdal_rasterize -a lop_goi_y -a_nodata 0 -ot Byte -tr 10 10 -te <xmin ymin xmax ymax của tệp chồng> lo_rung_32648.gpkg nhan_rung_2024.tif
