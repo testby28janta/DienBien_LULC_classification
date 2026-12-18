@@ -1,6 +1,6 @@
 # Bản đồ lớp phủ sử dụng đất tỉnh Điện Biên năm 2026
 
-Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng bay) của bộ ảnh Kaggle KVNC, phân loại có giám sát dựa trên đối tượng địa lý (GEOBIA: phân đoạn SLIC có tối ưu tham số, đặc trưng đối tượng hai cấp, Random Forest trên đối tượng, luật ngữ cảnh đô thị cho Urban green space); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014). Nguồn bổ trợ chỉ dùng dữ liệu Việt Nam (lô rừng 2024, ranh 45 xã, phường); không dùng sản phẩm phân loại toàn cầu. Đây là bản đồ lớp phủ, không quy đổi sang mã loại đất pháp lý.
+Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng bay) của bộ ảnh Kaggle KVNC, phân loại có giám sát dựa trên đối tượng địa lý (GEOBIA: phân đoạn SLIC có tối ưu tham số, đặc trưng đối tượng hai cấp, Random Forest trên đối tượng, đặc trưng ngữ cảnh lấy từ ảnh); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014). Nguồn bổ trợ chỉ dùng dữ liệu Việt Nam (lô rừng 2024, ranh 45 xã, phường); không dùng sản phẩm phân loại toàn cầu. Đây là bản đồ lớp phủ, không quy đổi sang mã loại đất pháp lý.
 
 **Công cụ chọn mẫu trên web:** https://testby28janta.github.io/DienBien_LULC_classification/
 
@@ -11,12 +11,12 @@ Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng 
 | 1 | High density buildup | Mái nhà, đường, sân cứng chiếm từ 60% đối tượng trở lên | Không |
 | 2 | Low density buildup | Bề mặt xây dựng 20 đến 60%, xen vườn, cây; gồm các bản | Không |
 | 3 | Agriculture | Lúa, màu, nương đang canh tác, cây lâu năm (cà phê, mắc ca, cây ăn quả) | maldlr 93 đến 96 |
-| 4 | Forest-shrub | Thực vật thân gỗ: rừng tự nhiên, rừng trồng, cây bụi, đất có cây gỗ tái sinh | maldlr 1 đến 76, 83 đến 86 |
+| 4 | Forest-shrub | Rừng tự nhiên, rừng trồng, cây bụi, cỏ, đất có cây gỗ tái sinh | maldlr 1 đến 76, 83 đến 86 |
 | 5 | Water surface | Sông, suối, hồ, hồ thủy điện, ao | maldlr 97 |
-| 6 | Urban green space | Cây xanh, thảm cỏ, công viên xen trong khu xây dựng của 3 phường | Không |
-| 7 | Other land | Đất trống, đồi cỏ, trảng cỏ (DT1), đá lộ, bãi cát, đất san lấp, mỏ | maldlr 87 đến 92 (DT1) |
+| 6 | Urban green space | Cây xanh, thảm cỏ, công viên xen trong khu xây dựng | Không |
+| 7 | Other land | Đất trống, đá lộ, bãi cát, đất san lấp, mỏ | maldlr 87 đến 92 (DT1) |
 
-Lớp 4 và 6 cùng là cây xanh. `obia.py --phuong` gán 6 cho đối tượng cây xanh có tâm trong 3 phường (Điện Biên Phủ, Mường Thanh, Mường Lay) và quanh nó trong 300 m có từ 20% diện tích là lớp 1, 2; còn lại là 4. Chỉ dùng ranh phường thì sai, vì phường sau sáp nhập chứa nhiều đồi rừng. Hai ngưỡng 300 m và 20% là quy ước, cần xem lại trên bản đồ 3 phường. Ruộng lúa trong phường vẫn là lớp 3.
+**Mọi lớp do mô hình phân từ dữ liệu ảnh** (S2, S1, DEM ALOS). Dữ liệu ngoài ảnh chỉ để dựa vào: lô rừng 2024 là nhãn gợi ý cho huấn luyện (mẫu B ưu tiên khi trái nhau, đối tượng lẫn lớp bị bỏ); ranh 3 phường chỉ để đối chiếu (`obia.py --phuong` báo diện tích Urban green space ngoài phường để xem lại, không đổi lớp); số liệu thống kê chỉ để so sánh. Để mô hình tách cây xanh đô thị với rừng, mỗi đối tượng có thêm trung bình 6 kênh phân đoạn trong vùng 600 m × 600 m quanh nó (đặc trưng ngữ cảnh lấy từ ảnh).
 
 ## Quy trình và trạng thái
 
@@ -26,7 +26,7 @@ Lớp 4 và 6 cùng là cây xanh. `obia.py --phuong` gán 6 cho đối tượng
 | 2 | Tổ hợp đặc trưng 2026 trên máy từ ảnh Kaggle (S2 L2A, S1 RTC hai hướng, DEM) | `local/` | Chưa viết script; hợp đồng kênh ở dưới |
 | 3 | Nhãn lô rừng 2024 (Forest-shrub, Agriculture, Water surface, Other land), mẫu B (công cụ web, mọi lớp), mẫu C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
 | 4a | Chọn tham số phân đoạn: Johnson & Xie (không tham chiếu), Clinton (theo đa giác mẫu B) | `local/seg_eval.py` | Có kiểm thử trên ảnh tổng hợp |
-| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km, luật ngữ cảnh đô thị | `local/obia.py` (chính); `gee/` (đường cơ sở theo điểm ảnh) | Có kiểm thử trên ảnh tổng hợp, chưa chạy dữ liệu thật |
+| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km, đặc trưng ngữ cảnh từ ảnh | `local/obia.py` (chính); `gee/` (đường cơ sở theo điểm ảnh) | Có kiểm thử trên ảnh tổng hợp, chưa chạy dữ liệu thật |
 | 5 | Độ chính xác, diện tích hiệu chỉnh (UA, PA, OA, diện tích, CI 95%) | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
 | 6 | Thống kê 7 lớp theo 45 xã, phường | | Chưa làm |
 | 7 | Biên tập bản đồ VN-2000 (EPSG:9205) | | Chưa làm |

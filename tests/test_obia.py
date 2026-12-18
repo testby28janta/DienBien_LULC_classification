@@ -9,7 +9,7 @@ from rasterio.transform import from_origin, xy
 from rasterio.warp import transform
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "local"))
-from obia import SEG_BANDS, apply_urban_rule, blk_hash, built_context, object_stats, pick_label, label_counts, run  # noqa: E402
+from obia import SEG_BANDS, blk_hash, image_context, object_stats, pick_label, label_counts, run  # noqa: E402
 
 H = W = 320
 TR = from_origin(300000, 2440000, 20, 20)
@@ -96,7 +96,7 @@ def test_obia_with_points_multi_tile(tmp_path):
     assert {r.split(",")[3] for r in c[1:]} <= {"1", "4", "6", "7"}
     assert m["n_objects"] > 100 and sum(m["train_by_class"].values()) > 0
     X = np.load(tmp_path / "out/objects.npz")["X"]
-    assert X.shape[1] == 3 * 7 + 2 and np.isfinite(X).all()    # mean, std, cha cho 7 kênh + diện tích, độ thuôn
+    assert X.shape[1] == 3 * 7 + 2 + len(SEG_BANDS) and np.isfinite(X).all()   # mean, std, cha 7 kênh + diện tích, độ thuôn + ngữ cảnh
     area = dict(line.split(",") for line in (tmp_path / "out/area_by_class.csv").read_text().splitlines()[1:])
     assert abs(sum(map(float, area.values())) - H * (W - 5) * 0.04) < 1e-6   # tổng diện tích = vùng hợp lệ
 
@@ -113,35 +113,23 @@ def test_obia_with_auto_labels_only(tmp_path):
     assert m["train_by_class"][2] == 0               # nhãn nhiễu không qua được ngưỡng độ thuần
 
 
-def test_urban_rule_swaps_vegetation_only():
-    pred = np.array([1, 4, 6, 4, 6, 3])
-    urban = np.array([True, True, True, False, False, True])
-    assert apply_urban_rule(pred, urban).tolist() == [1, 6, 6, 4, 4, 3]
-
-
-def test_obia_urban_rule_with_ward_polygon(tmp_path):
-    # phường giả = nửa trên ảnh: góc phải trên (4) thành 6, góc trái dưới (6) thành 4
+def test_ward_is_reference_only(tmp_path):
+    # phường giả = nửa trên ảnh: bản đồ vẫn đúng như ảnh, lớp 6 ở nửa dưới chỉ được báo, không bị đổi
     t = make_stack(tmp_path / "stack.tif")
     make_points(tmp_path / "b.geojson")
     (x0, y0), (x1, y1) = xy(TR, 0, 0, offset="ul"), xy(TR, H // 2, W, offset="ul")
     lon, lat = transform("EPSG:32648", "EPSG:4326", [x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0])
     wards = {"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {"xa": "Phường Thử"}, "geometry": {"type": "Polygon", "coordinates": [list(zip(lon, lat))]}},
-        {"type": "Feature", "properties": {"xa": "Xã Thử"}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}]}
+        {"type": "Feature", "properties": {"xa": "Phường Thử"}, "geometry": {"type": "Polygon", "coordinates": [list(zip(lon, lat))]}}]}
     (tmp_path / "xa.geojson").write_text(json.dumps(wards), encoding="utf-8")
     m = run(tmp_path / "stack.tif", [tmp_path / "b.geojson"], None, tmp_path / "out", obj_ha=0.4, tile=128, trees=50,
-            phuong=tmp_path / "xa.geojson", urban_radius_m=10000)          # cả nửa trên đủ ngữ cảnh xây dựng
-    expect = t.copy()
-    expect[:H // 2][t[:H // 2] == 4] = 6
-    expect[H // 2:][t[H // 2:] == 6] = 4
-    check_map(tmp_path / "out", expect)
-    assert m["urban_rule"] is True
+            phuong=tmp_path / "xa.geojson")
+    check_map(tmp_path / "out", t)
+    assert m["urban_green_outside_ward_ha"] > 50          # góc trái dưới (lớp 6) nằm ngoài phường giả
 
 
-def test_built_context_needs_nearby_buildup():
-    # một cụm xây dựng ở gốc, một đối tượng cây xanh cạnh nó, một ở xa 2 km
-    xy = np.array([[0.0, 0.0], [50.0, 50.0], [150.0, 0.0], [2000.0, 2000.0]])
-    pred = np.array([1, 2, 4, 4])
-    area = np.ones(4)
-    ctx = built_context(xy, area, pred, radius_m=300)
-    assert ctx[2] >= 0.5 and ctx[3] == 0
+def test_image_context_is_neighbourhood_mean():
+    xy = np.array([[0.0, 0.0], [50.0, 50.0], [2000.0, 2000.0]])
+    v = np.array([[10.0], [30.0], [100.0]])
+    ctx = image_context(xy, np.array([1.0, 3.0, 1.0]), v, radius_m=300)
+    assert ctx[0, 0] == ctx[1, 0] == np.float32(25.0) and ctx[2, 0] == 100.0

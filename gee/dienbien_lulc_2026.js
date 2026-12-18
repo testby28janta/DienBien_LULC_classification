@@ -5,7 +5,7 @@
  * Vai trò: chạy Random Forest theo điểm ảnh làm đường cơ sở P0 để so với GEOBIA (local/obia.py).
  * Chỉ dùng nguồn Việt Nam: ranh tỉnh và lô rừng 2024 từ tnr.vnforest.gov.vn, mẫu B từ công cụ web.
  * Lớp: 1 High density buildup, 2 Low density buildup, 3 Agriculture, 4 Forest-shrub, 5 Water surface,
- * 6 Urban green space, 7 Other land. Đường cơ sở này không áp luật ngữ cảnh đô thị cho lớp 4 và 6 (obia.py --phuong có).
+ * 6 Urban green space, 7 Other land. Mọi lớp phân từ ảnh; lô rừng chỉ là nhãn gợi ý.
  *****************************************************************/
 
 var FEATURE_ASSET = 'projects/YOUR_PROJECT/assets/dienbien_features_2026';

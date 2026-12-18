@@ -1,11 +1,11 @@
 """Phân loại có giám sát dựa trên đối tượng (OBIA) cho tệp chồng đặc trưng Điện Biên 2026.
 
 Bảy lớp: 1 High density buildup (bề mặt xây dựng >= 60% đối tượng), 2 Low density buildup (20-60%),
-3 Agriculture, 4 Forest-shrub (thực vật thân gỗ: rừng, cây bụi, cây tái sinh), 5 Water surface,
-6 Urban green space, 7 Other land (đất trống, cỏ, đá lộ, bãi cát, đất san lấp, mỏ).
-Lớp 4 và 6 cùng là cây xanh; khác nhau ở ngữ cảnh: với --phuong, đối tượng dự đoán là 4 hoặc 6 thành 6
-khi tâm nằm trong phường VÀ quanh nó (bán kính URBAN_RADIUS_M) có từ URBAN_MIN_BUILT diện tích là lớp 1, 2;
-còn lại thành 4. Phường sau sáp nhập chứa nhiều đồi rừng nên ranh phường một mình không đủ.
+3 Agriculture, 4 Forest-shrub (rừng, cây bụi, cỏ), 5 Water surface, 6 Urban green space,
+7 Other land (đất trống, đá lộ, bãi cát, đất san lấp, mỏ).
+Mọi lớp do mô hình phân từ ảnh. Dữ liệu ngoài ảnh chỉ để dựa vào: lô rừng 2024 là nhãn gợi ý (mẫu B ưu tiên),
+ranh phường (--phuong) chỉ để đối chiếu, không đổi lớp. Để tách cây xanh đô thị với rừng, mỗi đối tượng có thêm
+trung bình kênh phân đoạn trong vùng 2*CTX_RADIUS_M quanh nó (ngữ cảnh lấy từ ảnh).
 
 Các bước: phân đoạn SLIC theo ô -> đặc trưng đối tượng (trung bình, độ lệch chuẩn mọi kênh, diện tích,
 độ thuôn) -> nhãn đối tượng từ mẫu B (công cụ web) và raster nhãn lô rừng 2024 (tùy chọn, có kiểm tra độ thuần)
@@ -38,10 +38,9 @@ from sklearn.model_selection import GroupKFold
 
 log = logging.getLogger("obia")
 CLASSES = list(range(1, 8))
-VEG_RURAL, VEG_URBAN = 4, 6           # cùng là cây xanh, tách bằng ngữ cảnh đô thị
-BUILT = (1, 2)
-# shortcut: ngưỡng đặt theo quy ước, chưa hiệu chỉnh; chỉnh sau khi xem bản đồ 3 phường và báo độ nhạy
-URBAN_RADIUS_M, URBAN_MIN_BUILT, URBAN_CELL_M = 300.0, 0.2, 100.0
+URBAN_GREEN = 6
+# shortcut: bán kính ngữ cảnh đặt theo quy ước; so 150, 300, 600 m bằng macro-F1 theo khối
+CTX_RADIUS_M, CTX_CELL_M = 300.0, 100.0
 SEG_BANDS = ["B04_med", "B08_med", "B11_med", "NDVI_med", "VV_asc_med", "VH_asc_med"]
 BLOCK_M, TEST_PCT = 5000, 20          # phải khớp với docs/index.html và gee/dienbien_lulc_2026.js
 PURITY_A, PURITY_B = 0.8, 0.7          # tỷ lệ tối thiểu của lớp trội trong đối tượng để nhận nhãn
@@ -174,32 +173,29 @@ def phuong_mask(path: Path, crs, transform, shape) -> np.ndarray:
                      out_shape=shape, transform=transform, fill=0, dtype="uint8")
 
 
-def built_context(xy: np.ndarray, area: np.ndarray, pred: np.ndarray, radius_m: float = URBAN_RADIUS_M) -> np.ndarray:
-    """Tỷ lệ diện tích lớp xây dựng (1, 2) trong vùng vuông cạnh 2*radius quanh tâm mỗi đối tượng.
+def image_context(xy: np.ndarray, area: np.ndarray, values: np.ndarray, radius_m: float = CTX_RADIUS_M) -> np.ndarray:
+    """Trung bình có trọng số diện tích của các cột `values` trong vùng vuông cạnh 2*radius quanh tâm mỗi đối tượng.
 
-    Gộp diện tích đối tượng vào ô lưới URBAN_CELL_M theo tâm, rồi cộng trượt; đủ chính xác vì đối tượng
-    nhỏ hơn ô lưới cỡ vài lần.
+    Gộp đối tượng vào ô lưới CTX_CELL_M theo tâm rồi cộng trượt; không phụ thuộc biên ô xử lý.
     """
     from scipy.ndimage import uniform_filter
-    g = np.floor((xy - xy.min(0)) / URBAN_CELL_M).astype(np.int64)
+    g = np.floor((xy - xy.min(0)) / CTX_CELL_M).astype(np.int64)
     shape = tuple(g.max(0) + 1)
-    built, tot = np.zeros(shape), np.zeros(shape)
-    np.add.at(built, (g[:, 0], g[:, 1]), area * np.isin(pred, BUILT))
+    size = 2 * int(round(radius_m / CTX_CELL_M)) + 1
+    tot = np.zeros(shape)
     np.add.at(tot, (g[:, 0], g[:, 1]), area)
-    size = 2 * int(round(radius_m / URBAN_CELL_M)) + 1
-    b, t = uniform_filter(built, size, mode="constant"), uniform_filter(tot, size, mode="constant")
-    return (b / np.maximum(t, 1e-12))[g[:, 0], g[:, 1]]
-
-
-def apply_urban_rule(pred: np.ndarray, in_urban: np.ndarray) -> np.ndarray:
-    """Cây xanh (4 hoặc 6) trong vùng đô thị là Urban green space (6), ngoài vùng đô thị là Forest-shrub (4)."""
-    veg = (pred == VEG_RURAL) | (pred == VEG_URBAN)
-    return np.where(veg, np.where(in_urban, VEG_URBAN, VEG_RURAL), pred).astype(pred.dtype)
+    t = uniform_filter(tot, size, mode="constant")
+    out = np.empty(values.shape, np.float32)
+    for j in range(values.shape[1]):
+        acc = np.zeros(shape)
+        np.add.at(acc, (g[:, 0], g[:, 1]), area * values[:, j])
+        out[:, j] = (uniform_filter(acc, size, mode="constant") / np.maximum(t, 1e-12))[g[:, 0], g[:, 1]]
+    return out
 
 
 def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha: float = 1.0,
         compactness: float = 0.1, tile: int = 2048, trees: int = 300, max_per_class: int = 3000, seed: int = 42,
-        phuong: Path | None = None, urban_radius_m: float = URBAN_RADIUS_M) -> dict:
+        phuong: Path | None = None, ctx_radius_m: float = CTX_RADIUS_M) -> dict:
     """Chạy toàn bộ OBIA; trả về các chỉ số đã ghi vào metrics.json."""
     t0 = time.time()
     out.mkdir(parents=True, exist_ok=True)
@@ -256,6 +252,9 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
         X, y, xy = np.concatenate(feats), np.concatenate(lab_obj), np.concatenate(cen)
         feat_names = ([f"{b}_{s}" for b in names for s in ("mean", "std")] + ["area_px", "elongation"]
                       + [f"{b}_parent_mean" for b in names])
+        ctx_cols = [feat_names.index(f"{b}_mean") for b in SEG_BANDS]
+        X = np.hstack([X, image_context(xy, X[:, feat_names.index("area_px")], X[:, ctx_cols], ctx_radius_m)])
+        feat_names += [f"{b}_ctx{int(ctx_radius_m)}m" for b in SEG_BANDS]
         h = blk_hash(xy[:, 0], xy[:, 1])
         bx = np.floor(xy[:, 0] / BLOCK_M).astype(np.int64) * 100000 + np.floor(xy[:, 1] / BLOCK_M).astype(np.int64)
 
@@ -280,14 +279,15 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
         pred = np.zeros(offset + 1, np.uint8)
         for i in range(0, len(X), 200000):
             pred[1 + i:1 + i + 200000] = model.predict(X[i:i + 200000])
-        if phuong is not None:
+        ugs_out_ha = None
+        if phuong is not None:      # chỉ đối chiếu: cây xanh đô thị ngoài phường là điểm cần xem lại, không sửa
             urban = phuong_mask(phuong, src.crs, src.transform, (src.height, src.width))
             r, c = rasterio.transform.rowcol(src.transform, xy[:, 0], xy[:, 1])
             in_ward = urban[np.clip(r, 0, src.height - 1), np.clip(c, 0, src.width - 1)] > 0
-            ctx = built_context(xy, X[:, feat_names.index("area_px")], pred[1:], urban_radius_m)
-            pred[1:] = apply_urban_rule(pred[1:], in_ward & (ctx >= URBAN_MIN_BUILT))
-        else:
-            log.warning("Không có --phuong: lớp 4 và 6 giữ nguyên dự đoán của mô hình, chưa áp luật ranh đô thị")
+            out_w = (pred[1:] == URBAN_GREEN) & ~in_ward
+            ugs_out_ha = float(X[out_w, feat_names.index("area_px")].sum() * px_area_ha)
+            if ugs_out_ha:
+                log.warning("Urban green space ngoài 3 phường: %.1f ha, xem lại trên ảnh", ugs_out_ha)
 
         metrics = {"n_objects": int(offset), "n_train_objects": int(len(tr)), "n_test_objects": int(len(te)),
                    "train_by_class": {int(c): int((y[tr] == c).sum()) for c in CLASSES},
@@ -295,13 +295,12 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                    "cv_macro_f1_sd": float(np.std(cv)) if cv else None, "cv_folds": len(cv),
                    "importance_top20": sorted(zip(feat_names, model.feature_importances_.round(4).tolist()),
                                               key=lambda t: -t[1])[:20],
-                   "urban_rule": phuong is not None,
-                   "urban_params": {"radius_m": urban_radius_m, "min_built": URBAN_MIN_BUILT},
-                   "params": {"obj_ha": obj_ha, "parent_factor": PARENT_FACTOR, "compactness": compactness, "tile": tile, "trees": trees,
+                   "urban_green_outside_ward_ha": ugs_out_ha,
+                   "params": {"obj_ha": obj_ha, "parent_factor": PARENT_FACTOR, "compactness": compactness, "ctx_radius_m": ctx_radius_m, "tile": tile, "trees": trees,
                               "seed": seed, "seg_bands": SEG_BANDS, "purity_a": PURITY_A, "purity_b": PURITY_B},
                    "note": "Chỉ số trên khối kiểm tra là mức khớp với nhãn lô rừng và mẫu B, chưa phải độ chính xác bản đồ (dùng mẫu C + olofsson.py)."}
         if len(te):
-            p_te = pred[1 + te]                  # đã áp luật ranh đô thị, đúng như sản phẩm bản đồ
+            p_te = pred[1 + te]
             metrics |= {"test_macro_f1": float(f1_score(y[te], p_te, average="macro")),
                         "test_oa": float((p_te == y[te]).mean()),
                         "test_confusion": confusion_matrix(y[te], p_te, labels=CLASSES).tolist()}
@@ -330,7 +329,7 @@ def main() -> None:
     ap.add_argument("--stack", type=Path, required=True)
     ap.add_argument("--train", type=Path, nargs="*", default=[], help="GeoJSON mẫu B xuất từ công cụ web")
     ap.add_argument("--labels-a", type=Path, help="raster nhãn 1..7 trên lưới tệp chồng, vd nhan_rung_2024.tif từ lô rừng; tùy chọn")
-    ap.add_argument("--phuong", type=Path, help="ranh_xa_dienbien_2025.geojson: tách Urban green space (6) khỏi Forest-shrub (4)")
+    ap.add_argument("--phuong", type=Path, help="ranh_xa_dienbien_2025.geojson: chỉ đối chiếu (diện tích Urban green space ngoài phường), không đổi lớp")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--obj-ha", type=float, default=1.0, help="kích thước đối tượng trung bình (ha); thử 0.5, 1, 2")
     ap.add_argument("--compactness", type=float, default=0.1)
