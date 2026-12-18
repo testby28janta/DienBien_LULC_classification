@@ -24,30 +24,41 @@ def olofsson(map_cls: np.ndarray, ref_cls: np.ndarray, area_ha: dict[int, float]
         area_ha: Diện tích bản đồ mỗi lớp (ha); xác định các tầng.
 
     Returns:
-        Bảng theo lớp (diện tích bản đồ, diện tích hiệu chỉnh, CI 95%, UA, PA), OA và CI 95% của OA.
+        Bảng theo lớp (diện tích bản đồ, diện tích hiệu chỉnh, UA, PA, mỗi đại lượng kèm nửa khoảng CI 95%),
+        OA và CI 95% của OA.
 
     Raises:
         ValueError: Khi một tầng có ít hơn 2 mẫu hoặc mẫu thuộc lớp không có trong area_ha.
     """
     classes = sorted(area_ha)
-    if not set(np.unique(map_cls)) <= set(classes):
-        raise ValueError("Có mẫu thuộc lớp bản đồ không có trong bảng diện tích")
+    if not set(np.unique(map_cls)) <= set(classes) or not set(np.unique(ref_cls)) <= set(classes):
+        raise ValueError("Có mẫu thuộc lớp không có trong bảng diện tích (ghi mọi lớp, kể cả lớp diện tích 0)")
     A = np.array([area_ha[c] for c in classes], float)
     W = A / A.sum()
+    s = A > 0                                               # tầng = lớp có trên bản đồ; lớp 0 ha vẫn là cột tham chiếu
     n = pd.crosstab(pd.Series(map_cls, name="map"), pd.Series(ref_cls, name="ref")) \
         .reindex(index=classes, columns=classes, fill_value=0).to_numpy(float)
     n_i = n.sum(axis=1)
-    if (n_i < 2).any():
+    if (n_i[s] < 2).any():
         raise ValueError(f"Mỗi tầng cần ít nhất 2 mẫu; hiện có {dict(zip(classes, n_i.astype(int)))}")
-    frac = n / n_i[:, None]
+    nd = np.where(s, n_i, 2.0)                              # mẫu số an toàn cho tầng 0 ha (mọi số hạng của nó bằng 0)
+    frac = n / nd[:, None]
     p = W[:, None] * frac                                   # ma trận tỷ lệ diện tích
     oa = np.trace(p)
     with np.errstate(invalid="ignore", divide="ignore"):
         ua, pa = np.diag(p) / p.sum(axis=1), np.diag(p) / p.sum(axis=0)
-    se_p = np.sqrt((W[:, None] ** 2 * frac * (1 - frac) / (n_i[:, None] - 1)).sum(axis=0))
-    se_oa = np.sqrt(np.sum(W ** 2 * ua * (1 - ua) / (n_i - 1)))
+    u0 = np.where(s, ua, 0.0)
+    se_p = np.sqrt((W[:, None] ** 2 * frac * (1 - frac) / (nd[:, None] - 1)).sum(axis=0))
+    se_oa = np.sqrt(np.sum(W ** 2 * u0 * (1 - u0) / (nd - 1)))
+    se_ua = np.sqrt(ua * (1 - ua) / (nd - 1))                                    # Olofsson 2014, pt. 6
+    n_hat = (A[:, None] / nd[:, None] * n).sum(axis=0)                           # diện tích tham chiếu ước lượng
+    off = (A[:, None] ** 2 * frac * (1 - frac) / (nd[:, None] - 1)).sum(axis=0) \
+        - A ** 2 * u0 * (1 - u0) / (nd - 1)                                      # tổng i ≠ j
+    with np.errstate(invalid="ignore", divide="ignore"):
+        se_pa = np.sqrt((A ** 2 * (1 - pa) ** 2 * u0 * (1 - u0) / (nd - 1) + pa ** 2 * off) / n_hat ** 2)  # pt. 7
     table = pd.DataFrame({"class": classes, "map_area_ha": A, "adj_area_ha": p.sum(axis=0) * A.sum(),
-                          "ci95_ha": Z95 * se_p * A.sum(), "UA": ua, "PA": pa})
+                          "ci95_ha": Z95 * se_p * A.sum(), "UA": ua, "UA_ci95": Z95 * se_ua,
+                          "PA": pa, "PA_ci95": Z95 * se_pa})
     return table, float(oa), float(Z95 * se_oa)
 
 

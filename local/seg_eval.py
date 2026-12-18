@@ -95,9 +95,9 @@ def run(stack: Path, train: list[Path], out: Path, obj_ha: list[float], compactn
         seg_idx = [names.index(b) + 1 for b in SEG_BANDS]
         lo, hi = seg_scaling(src, seg_idx)
         px_ha = abs(src.transform.a * src.transform.e) / 1e4
-        polys = [(transform_geom("EPSG:4326", src.crs, f["geometry"]), i + 1)
-                 for p in train for i, f in enumerate(json.loads(p.read_text(encoding="utf-8"))["features"])
+        feats = [f for p in train for f in json.loads(p.read_text(encoding="utf-8"))["features"]
                  if f["geometry"]["type"] == "Polygon" and (f.get("properties") or {}).get("set", "B") == "B"]
+        polys = [(transform_geom("EPSG:4326", src.crs, f["geometry"]), i + 1) for i, f in enumerate(feats)]  # mã duy nhất qua mọi tệp
         size = min(size, src.width, src.height)
         rows, tries = [], 0
         while len({r["window"] for r in rows}) < n_windows and tries < 50 * n_windows:

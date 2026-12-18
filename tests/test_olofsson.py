@@ -26,6 +26,20 @@ def test_two_class_hand_computed():
     assert tbl.adj_area_ha.tolist() == pytest.approx([76.0, 24.0])
     assert tbl.UA.tolist() == pytest.approx([0.9, 0.8])
     assert tbl.PA.tolist() == pytest.approx([0.72 / 0.76, 0.16 / 0.24])
+    assert tbl.UA_ci95[0] == pytest.approx(1.96 * 0.1)
+    # PA lớp 1 tính tay theo công thức 7: V = (80²(4/76)²·0.09/9 + (72/76)²·20²·0.16/9) / 76²
+    v = (80 ** 2 * (4 / 76) ** 2 * 0.01 + (72 / 76) ** 2 * 400 * 0.16 / 9) / 76 ** 2
+    assert tbl.PA_ci95[0] == pytest.approx(1.96 * v ** 0.5)
+
+
+def test_class_absent_from_map_still_gets_omitted_area():
+    # lớp 9 không có trên bản đồ nhưng 1 mẫu của tầng 1 thực ra là lớp 9: diện tích hiệu chỉnh của 9 > 0
+    m = np.array([1] * 10 + [2] * 10)
+    r = np.array([1] * 9 + [9] + [2] * 10)
+    tbl, oa, ci = olofsson(m, r, {1: 50.0, 2: 50.0, 9: 0.0})
+    assert tbl.set_index("class").adj_area_ha[9] == pytest.approx(5.0)
+    assert oa == pytest.approx(0.95) and np.isfinite(ci)
+    assert np.isnan(tbl.set_index("class").UA[9])
 
 
 def test_stratum_with_one_sample_raises():

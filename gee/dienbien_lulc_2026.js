@@ -4,7 +4,7 @@
  * tải lên làm asset. Không dùng sản phẩm L2A.
  * Vai trò: chạy Random Forest theo điểm ảnh làm đường cơ sở P0 để so với GEOBIA (local/obia.py).
  * Chỉ dùng nguồn Việt Nam: ranh tỉnh và lô rừng 2024 từ tnr.vnforest.gov.vn, mẫu B từ công cụ web.
- * Lớp: 1 LUA, 2 HNK, 3 CLN, 4 rừng tự nhiên, 5 rừng trồng, 6 cây bụi/cỏ, 7 mặt nước, 8 xây dựng, 9 đất trống
+ * Lớp phủ (mã của đề tài, quy đổi sang mã TT 08/2024 ở bước 7): 1 lúa nước, 2 cây hằng năm, 3 cây lâu năm, 4 rừng tự nhiên, 5 rừng trồng, 6 cây bụi/cỏ, 7 mặt nước, 8 xây dựng, 9 đất trống
  *****************************************************************/
 
 var FEATURE_ASSET = 'projects/YOUR_PROJECT/assets/dienbien_features_2026';

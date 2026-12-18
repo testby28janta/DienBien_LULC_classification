@@ -94,11 +94,12 @@ code{font-size:12px;overflow-wrap:anywhere}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
 <script>
 {
-// Lớp theo bảng quy đổi; màu theo Phụ lục V TT 08/2024 (cây bụi đổi sang xám lục để nhìn thấy trên nền)
+// Mã lớp phủ của đề tài, KHÔNG phải mã loại đất TT 08/2024: quy đổi sang LUC/LUK, RDD/RPH/RSX (theo malr3 lô rừng),
+// BCS/DCS/NCS, MNC/SON, PNN... làm ở bước 7. Màu theo Phụ lục V TT 08/2024 (cây bụi đổi sang xám lục để nhìn thấy trên nền)
 const CLS = [
-  [1,'LUA','Lúa nước','#fffc82'],[2,'HNK','Cây hằng năm, nương','#fff0b4'],[3,'CLN','Cây lâu năm','#ffd2a0'],
-  [4,'LNP','Rừng tự nhiên','#aaff32'],[5,'RSX','Rừng trồng','#b4ffb4'],[6,'DCS','Cây bụi, cỏ, tái sinh','#c8d2a0'],
-  [7,'MNC','Mặt nước','#b4ffff'],[8,'PNN','Đất xây dựng','#ffa0ff'],[9,'BCS','Đất trống, đá lộ','#e6e6c8']];
+  [1,'LUN','Lúa nước','#fffc82'],[2,'HNK','Cây hằng năm, nương','#fff0b4'],[3,'CLN','Cây lâu năm','#ffd2a0'],
+  [4,'RTN','Rừng tự nhiên','#aaff32'],[5,'RTR','Rừng trồng','#b4ffb4'],[6,'CBC','Cây bụi, cỏ, tái sinh','#c8d2a0'],
+  [7,'MNU','Mặt nước','#b4ffff'],[8,'XDG','Đất xây dựng','#ffa0ff'],[9,'DTR','Đất trống, đá lộ','#e6e6c8']];
 const TARGET = {B:200, C:50};            // mục tiêu tối thiểu mỗi lớp
 const BLOCK = 5000, TEST_PCT = 20;        // phải khớp với script GEE
 const KEY = 'db2026_samples_v1', KEY_LY = 'db2026_layers_v1';
