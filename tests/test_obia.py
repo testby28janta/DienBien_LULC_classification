@@ -133,3 +133,21 @@ def test_image_context_is_neighbourhood_mean():
     v = np.array([[10.0], [30.0], [100.0]])
     ctx = image_context(xy, np.array([1.0, 3.0, 1.0]), v, radius_m=300)
     assert ctx[0, 0] == ctx[1, 0] == np.float32(25.0) and ctx[2, 0] == 100.0
+
+
+def test_forest_lot_labels_not_seen_in_image_are_dropped(tmp_path):
+    # mô phỏng lô 2024 đã đổi: vài mảng trong vùng lớp 4 bị ghi nhãn 1; ảnh vẫn là lớp 4
+    t = make_stack(tmp_path / "stack.tif")
+    a = t.copy()
+    rng = np.random.default_rng(5)
+    for _ in range(12):
+        r, c = rng.integers(10, 140), rng.integers(170, 300)
+        a[r:r + 14, c:c + 14] = 1
+    with rasterio.open(tmp_path / "a.tif", "w", driver="GTiff", width=W, height=H, count=1, dtype="uint8",
+                       crs="EPSG:32648", transform=TR, nodata=0) as d:
+        d.write(a[None])
+    make_points(tmp_path / "b.geojson")
+    m = run(tmp_path / "stack.tif", [tmp_path / "b.geojson"], tmp_path / "a.tif", tmp_path / "out",
+            obj_ha=0.4, tile=128, trees=50)
+    assert m["a_labels_dropped_by_class"][1] >= 1
+    check_map(tmp_path / "out", t)

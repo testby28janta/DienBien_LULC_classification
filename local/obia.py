@@ -44,6 +44,9 @@ CTX_RADIUS_M, CTX_CELL_M = 300.0, 100.0
 SEG_BANDS = ["B04_med", "B08_med", "B11_med", "NDVI_med", "VV_asc_med", "VH_asc_med"]
 BLOCK_M, TEST_PCT = 5000, 20          # phải khớp với docs/index.html và gee/dienbien_lulc_2026.js
 PURITY_A, PURITY_B = 0.8, 0.7          # tỷ lệ tối thiểu của lớp trội trong đối tượng để nhận nhãn
+# Nhãn lô rừng (2024) chỉ là gợi ý: bỏ nếu mô hình không thấy nó trên ảnh 2026 (xác suất ngoài fold của nhãn đó thấp).
+# shortcut: ngưỡng 0,3 theo quy ước; báo số nhãn bị bỏ theo lớp, thử 0,2 / 0,4 trong phân tích độ nhạy
+A_MIN_AGREE = 0.3
 
 
 PARENT_FACTOR = 4                      # đối tượng cấp cha lớn gấp 4 lần cấp con (ngữ cảnh đa thang)
@@ -214,7 +217,7 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                           height=src.height, resampling=Resampling.nearest) if labels_a else None
         prof = src.profile | {"count": 1, "dtype": "int32", "nodata": 0, "compress": "deflate",
                               "tiled": True, "blockxsize": 512, "blockysize": 512, "BIGTIFF": "IF_SAFER"}
-        feats, lab_obj, cen, offset = [], [], [], 0
+        feats, lab_obj, from_a, cen, offset = [], [], [], [], 0
         with rasterio.open(out / "segments.tif", "w", **prof) as seg_dst:
             # shortcut: đối tượng bị cắt ở biên ô (mỗi `tile` điểm ảnh); tăng --tile nếu đủ RAM hoặc chuyển sang phân đoạn có chồng lấn
             for r0 in range(0, src.height, tile):
@@ -235,7 +238,7 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                         pid = par[rc[:, 0], rc[:, 1]]
                         # tâm rơi ra ngoài vùng hợp lệ (đối tượng lõm) thì dùng chính trung bình của đối tượng
                         pfeat = np.where((pid > 0)[:, None], pst[pid], st[:, ::2])
-                        lb = pick_label(label_counts(lbl, lab_b[r0:r0 + win.height, c0:c0 + win.width], n), PURITY_B, 0.0)[1:]
+                        lb = lbb = pick_label(label_counts(lbl, lab_b[r0:r0 + win.height, c0:c0 + win.width], n), PURITY_B, 0.0)[1:]
                         if a_src is not None:
                             la = a_src.read(1, window=win)
                             la = np.where((la >= 1) & (la <= CLASSES[-1]), la, 0).astype(np.int64)
@@ -243,13 +246,14 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                         xs, ys = rasterio.transform.xy(src.transform, sh[:, 2] + r0, sh[:, 3] + c0)
                         feats.append(np.column_stack([st, sh[:, :2], pfeat]).astype(np.float32))
                         lab_obj.append(lb)
+                        from_a.append((lbb == 0) & (lb > 0))
                         cen.append(np.column_stack([xs, ys]))
                         lbl = np.where(lbl > 0, lbl + offset, 0)
                         offset += n
                     seg_dst.write(lbl[None], window=win)
             log.info("Phân đoạn xong: %d đối tượng (%.0f s)", offset, time.time() - t0)
 
-        X, y, xy = np.concatenate(feats), np.concatenate(lab_obj), np.concatenate(cen)
+        X, y, xy, from_a = np.concatenate(feats), np.concatenate(lab_obj), np.concatenate(cen), np.concatenate(from_a)
         feat_names = ([f"{b}_{s}" for b in names for s in ("mean", "std")] + ["area_px", "elongation"]
                       + [f"{b}_parent_mean" for b in names])
         ctx_cols = [feat_names.index(f"{b}_mean") for b in SEG_BANDS]
@@ -269,12 +273,19 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
 
         rf = lambda: RandomForestClassifier(n_estimators=trees, class_weight="balanced_subsample",  # noqa: E731
                                             n_jobs=-1, random_state=seed)
-        cv = []
+        cv, own = [], np.ones(len(tr))
         k = min(5, len(np.unique(bx[tr])))
         if k >= 2:   # kiểm định chéo theo khối: một khối không bao giờ vừa huấn luyện vừa kiểm định
             for a, b in GroupKFold(k).split(X[tr], y[tr], bx[tr]):
                 m = rf().fit(X[tr][a], y[tr][a])
                 cv.append(f1_score(y[tr][b], m.predict(X[tr][b]), average="macro"))
+                pr, col = m.predict_proba(X[tr][b]), {c: i for i, c in enumerate(m.classes_)}
+                # lớp vắng trong fold huấn luyện: không có bằng chứng, giữ nhãn
+                own[b] = [pr[i, col[c]] if c in col else 1.0 for i, c in enumerate(y[tr][b])]
+        drop = from_a[tr] & (own < A_MIN_AGREE)       # nhãn lô rừng mà ảnh 2026 không ủng hộ
+        a_dropped = {int(c): int((y[tr][drop] == c).sum()) for c in CLASSES}
+        tr = tr[~drop]
+        log.info("Bỏ %d nhãn lô rừng không khớp ảnh 2026", int(drop.sum()))
         model = rf().fit(X[tr], y[tr])
         pred = np.zeros(offset + 1, np.uint8)
         for i in range(0, len(X), 200000):
@@ -296,8 +307,10 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                    "importance_top20": sorted(zip(feat_names, model.feature_importances_.round(4).tolist()),
                                               key=lambda t: -t[1])[:20],
                    "urban_green_outside_ward_ha": ugs_out_ha,
+                   "a_labels_dropped_by_class": a_dropped,
                    "params": {"obj_ha": obj_ha, "parent_factor": PARENT_FACTOR, "compactness": compactness, "ctx_radius_m": ctx_radius_m, "tile": tile, "trees": trees,
-                              "seed": seed, "seg_bands": SEG_BANDS, "purity_a": PURITY_A, "purity_b": PURITY_B},
+                              "seed": seed, "seg_bands": SEG_BANDS, "purity_a": PURITY_A, "purity_b": PURITY_B,
+                              "a_min_agree": A_MIN_AGREE},
                    "note": "Chỉ số trên khối kiểm tra là mức khớp với nhãn lô rừng và mẫu B, chưa phải độ chính xác bản đồ (dùng mẫu C + olofsson.py)."}
         if len(te):
             p_te = pred[1 + te]
