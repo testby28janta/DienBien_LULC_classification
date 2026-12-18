@@ -23,10 +23,10 @@ Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng 
 | Bước | Nội dung | Nơi trong repo | Trạng thái |
 | --- | --- | --- | --- |
 | 1 | Ranh 45 xã, phường và lô rừng 2024 từ tnr.vnforest.gov.vn | `local/tai_du_lieu_rung.py`, `data/DATA_SOURCES.md` | Script có kiểm thử; lô rừng đã tải trong trình duyệt, chưa xuất tệp |
-| 2 | Tổ hợp đặc trưng 2026 trên máy từ ảnh Kaggle (S2 L2A, S1 RTC hai hướng, DEM) | `local/build_stack.py` | Có kiểm thử trên ảnh giả; chưa chạy dữ liệu thật |
+| 2 | Tổ hợp đặc trưng 2026 trên máy từ ảnh Kaggle (S2 L2A, S1 RTC hai hướng, DEM) | `local/build_stack.py` | Đã chạy 18/12/2026 trên máy cloud: 14.908 × 18.558 điểm ảnh; 70,8% điểm ảnh trong tỉnh đủ 34 kênh (S2 phủ ~97%, S1 đi xuống chỉ ~78%: `obia.py --exclude-bands _desc_`) |
 | 3 | Nhãn lô rừng 2024 (Forest-shrub, Agriculture, Water surface, Other land), mẫu B (công cụ web, mọi lớp), mẫu C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
-| 4a | Chọn tham số phân đoạn: Johnson & Xie (không tham chiếu), Clinton (theo đa giác mẫu B) | `local/seg_eval.py` | Có kiểm thử trên ảnh tổng hợp |
-| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km, đặc trưng ngữ cảnh từ ảnh | `local/obia.py` (chính); `gee/` (đường cơ sở theo điểm ảnh) | Có kiểm thử trên ảnh tổng hợp, chưa chạy dữ liệu thật |
+| 4a | Chọn tham số phân đoạn: Johnson & Xie (không tham chiếu), Clinton (theo đa giác mẫu B) | `local/seg_eval.py` | Đã chạy (chưa có mẫu B): GS nhỏ nhất ở 1 ha, compactness 0,5 |
+| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km, đặc trưng ngữ cảnh từ ảnh | `local/obia.py` (chính); `gee/` (đường cơ sở theo điểm ảnh) | Đã chạy thử chỉ với nhãn lô rừng (873.059 đối tượng; macro-F1 kiểm định chéo theo khối 0,47 trên 3 lớp): chưa dùng được, cần mẫu B |
 | 5 | Độ chính xác, diện tích hiệu chỉnh (UA, PA, OA, diện tích, CI 95%) | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
 | 6 | Thống kê 7 lớp theo 45 xã, phường | | Chưa làm |
 | 7 | Biên tập bản đồ VN-2000 (EPSG:9205) | | Chưa làm |
