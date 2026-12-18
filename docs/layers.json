@@ -52,5 +52,23 @@
         103.6060502842964
       ]
     ]
+  },
+  {
+    "name": "ban_do_thu_nhan_lo_rung",
+    "url": "tiles/ban_do_thu_nhan_lo_rung/{z}/{x}/{y}.png",
+    "isMap": true,
+    "on": false,
+    "minz": 8,
+    "maxz": 14,
+    "bounds": [
+      [
+        20.870401132608812,
+        102.14084644198356
+      ],
+      [
+        22.564264013982424,
+        103.6060502842964
+      ]
+    ]
   }
 ]
