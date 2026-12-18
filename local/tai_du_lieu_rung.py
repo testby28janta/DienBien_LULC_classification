@@ -33,7 +33,7 @@ UA = "DienBien_LULC_classification (nghien cuu; github.com/testby28janta/DienBie
 #  87-92 đất trống không có cây gỗ tái sinh (DT1: cỏ, lau lách, cây bụi thấp): 7 Other land
 #  93-96 đất có cây nông nghiệp: 3 Agriculture; 97 mặt nước: 5 Water surface
 #  77-82 đã trồng chưa thành rừng, 98 khác: 0 (mơ hồ)
-# Lớp 4 trong vùng đô thị obia.py --phuong đổi thành 6 (Urban green space).
+# Ranh phường chỉ để đối chiếu; không đổi lớp (xem obia.py --phuong).
 def lop_goi_y(maldlr: int | None) -> int:
     """Lớp 1..7 của đề tài suy từ maldlr, hoặc 0 nếu không đủ rõ để làm nhãn."""
     if maldlr is None:
@@ -116,14 +116,60 @@ def tai_lo_rung(out: Path, delay: float, id_from: int = 1, id_to: int | None = N
     return merged
 
 
+def nhan_raster(lo: Path, luoi: Path, out: Path) -> dict:
+    """Raster hóa lop_goi_y của các lô (geojsonl hoặc .gz, EPSG:4326) lên lưới tệp chồng; 0 = không nhãn."""
+    import gzip
+    import numpy as np
+    import rasterio
+    from rasterio.features import rasterize
+    from rasterio.warp import transform_geom
+    with rasterio.open(luoi) as g:
+        crs, tr, shape = g.crs, g.transform, (g.height, g.width)
+    op = gzip.open if lo.suffix == ".gz" else open
+    arr = np.zeros(shape, np.uint8)
+    shapes, n, no_geom = [], 0, 0
+
+    def flush() -> None:      # theo đợt, để không giữ 225 nghìn hình học trong RAM
+        if shapes:
+            rasterize(shapes, out=arr, transform=tr)
+            shapes.clear()
+
+    with op(lo, "rt", encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                ft = json.loads(line)
+                c = lop_goi_y(ft["properties"].get("maldlr"))
+                if not ft.get("geometry"):
+                    no_geom += 1
+                elif c:
+                    shapes.append((transform_geom("EPSG:4326", crs, ft["geometry"]), c))
+                    n += 1
+                    if len(shapes) >= 5000:
+                        flush()
+    flush()
+    log.info("%d lô có nhãn gợi ý; %d lô không có hình học, bỏ qua", n, no_geom)
+    with rasterio.open(out, "w", driver="GTiff", height=shape[0], width=shape[1], count=1, dtype="uint8", crs=crs,
+                       transform=tr, nodata=0, compress="deflate", tiled=True, blockxsize=512, blockysize=512) as d:
+        d.write(arr, 1)
+    px_ha = abs(tr.a * tr.e) / 1e4
+    return {int(c): round(float(n * px_ha), 1) for c, n in enumerate(np.bincount(arr.ravel(), minlength=8)) if c}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--delay", type=float, default=1.0, help="giây nghỉ giữa hai lần gọi, để không làm nặng máy chủ")
     ap.add_argument("--chi-ranh", action="store_true", help="chỉ tải ranh tỉnh và xã")
     ap.add_argument("--id-to", type=int, help="dừng ở id này (để thử)")
+    ap.add_argument("--nhan-raster", type=Path, metavar="LO_RUNG", help="không tải; raster hóa lop_goi_y của tệp lô này thành --out (.tif)")
+    ap.add_argument("--luoi", type=Path, help="tệp chồng đặc trưng làm lưới cho --nhan-raster")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if a.nhan_raster:
+        if not a.luoi:
+            ap.error("--nhan-raster cần --luoi")
+        print(json.dumps({"dien_tich_ha_theo_lop": nhan_raster(a.nhan_raster, a.luoi, a.out)}))
+        return
     a.out.mkdir(parents=True, exist_ok=True)
     tai_ranh(a.out)
     if not a.chi_ranh:

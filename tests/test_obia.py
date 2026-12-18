@@ -151,3 +151,16 @@ def test_forest_lot_labels_not_seen_in_image_are_dropped(tmp_path):
             obj_ha=0.4, tile=128, trees=50)
     assert m["a_labels_dropped_by_class"][1] >= 1
     check_map(tmp_path / "out", t)
+
+
+def test_excluded_band_gap_does_not_drop_pixels(tmp_path):
+    t = make_stack(tmp_path / "stack.tif")
+    with rasterio.open(tmp_path / "stack.tif", "r+") as d:   # kênh phủ thiếu, như S1 đi xuống
+        s = d.read(len(SEG_BANDS) + 1)
+        s[:100] = -32768
+        d.write(s, len(SEG_BANDS) + 1)
+    make_points(tmp_path / "b.geojson")
+    m = run(tmp_path / "stack.tif", [tmp_path / "b.geojson"], None, tmp_path / "out",
+            obj_ha=0.4, tile=128, trees=50, exclude=("slope",))
+    check_map(tmp_path / "out", t)
+    assert m["params"]["excluded_bands"] == ["slope"]

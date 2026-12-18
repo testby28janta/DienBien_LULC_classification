@@ -57,8 +57,11 @@ def segment(img: np.ndarray, valid: np.ndarray, target_px: float, compactness: f
     """SLIC trên ảnh đã chuẩn hóa (kênh, hàng, cột); trả nhãn liên tục 1..n, 0 là nodata."""
     if valid.sum() < 2:
         return np.zeros(valid.shape, np.int32)
-    lbl = slic(np.moveaxis(img, 0, -1), n_segments=max(1, int(valid.sum() / target_px)),
-               compactness=compactness, mask=valid, start_label=1, channel_axis=-1)
+    # không truyền mask: SLIC có mask khởi tạo tâm bằng k-means trên mọi điểm ảnh (O(điểm × đối tượng)), quá chậm ở 10 m;
+    # khởi tạo lưới đều rồi xóa phần nodata. shortcut: đối tượng cắt mép nodata có thể nhỏ hơn mục tiêu
+    lbl = slic(np.moveaxis(img, 0, -1), n_segments=max(1, int(valid.size / target_px)),
+               compactness=compactness, start_label=1, channel_axis=-1)
+    lbl[~valid] = 0
     # đánh số lại liên tục 1..n (0 giữ cho nodata) để hàng đặc trưng khớp đúng mã đối tượng
     return np.unique(np.concatenate([[0], lbl.ravel()]), return_inverse=True)[1][1:].reshape(lbl.shape).astype(np.int32)
 
@@ -79,10 +82,14 @@ def seg_scaling(src: rasterio.DatasetReader, idx: list[int]) -> tuple[np.ndarray
 
     Thang chung cho mọi ô, để cùng một bề mặt cho cùng đối tượng ở mọi nơi.
     """
-    shape = (len(idx), max(1, src.height // 16), max(1, src.width // 16))
-    a = src.read(idx, out_shape=shape, masked=True, resampling=Resampling.nearest)
-    lo = np.array([np.percentile(b.compressed(), 2) for b in a])
-    hi = np.array([np.percentile(b.compressed(), 98) for b in a])
+    # đọc theo dải cả bề ngang rồi lấy 1/16: đọc giảm mẫu trực tiếp làm GDAL giải nén lại từng khối nhiều lần
+    vals = [[] for _ in idx]
+    for r0 in range(0, src.height, 512):
+        a = src.read(idx, window=Window(0, r0, src.width, min(512, src.height - r0)), masked=True)[:, ::16, ::16]
+        for v, b in zip(vals, a):
+            v.append(b.compressed())
+    lo = np.array([np.percentile(np.concatenate(v), 2) for v in vals])
+    hi = np.array([np.percentile(np.concatenate(v), 98) for v in vals])
     return lo, np.where(hi > lo, hi, lo + 1)
 
 
@@ -198,18 +205,23 @@ def image_context(xy: np.ndarray, area: np.ndarray, values: np.ndarray, radius_m
 
 def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha: float = 1.0,
         compactness: float = 0.1, tile: int = 2048, trees: int = 300, max_per_class: int = 3000, seed: int = 42,
-        phuong: Path | None = None, ctx_radius_m: float = CTX_RADIUS_M) -> dict:
+        phuong: Path | None = None, ctx_radius_m: float = CTX_RADIUS_M, exclude: tuple[str, ...] = ()) -> dict:
     """Chạy toàn bộ OBIA; trả về các chỉ số đã ghi vào metrics.json."""
     t0 = time.time()
     out.mkdir(parents=True, exist_ok=True)
     with rasterio.open(stack) as src:
         if src.crs.to_epsg() != 32648:
             raise ValueError(f"Tệp chồng phải ở EPSG:32648 (hợp đồng kênh), đang là {src.crs}")
-        names = list(src.descriptions)
-        if None in names or not set(SEG_BANDS) <= set(names):
-            raise ValueError(f"Tệp chồng thiếu mô tả kênh theo hợp đồng (cần {SEG_BANDS}); đang có {names}")
+        all_names = list(src.descriptions)
+        if None in all_names or not set(SEG_BANDS) <= set(all_names):
+            raise ValueError(f"Tệp chồng thiếu mô tả kênh theo hợp đồng (cần {SEG_BANDS}); đang có {all_names}")
+        # kênh phủ không kín tỉnh (vd S1 đi xuống) bị bỏ, vì một kênh thiếu làm cả điểm ảnh rơi khỏi phân đoạn
+        use = [i for i, b in enumerate(all_names, 1) if not any(x in b for x in exclude)]
+        names = [all_names[i - 1] for i in use]
+        if not set(SEG_BANDS) <= set(names):
+            raise ValueError(f"--exclude-bands bỏ mất kênh phân đoạn {SEG_BANDS}")
         seg_idx = [names.index(b) + 1 for b in SEG_BANDS]
-        lo, hi = seg_scaling(src, seg_idx)
+        lo, hi = seg_scaling(src, [all_names.index(b) + 1 for b in SEG_BANDS])
         px_area_ha = abs(src.transform.a * src.transform.e) / 1e4
         target_px = obj_ha / px_area_ha
         lab_b = read_training(train, src.crs, src.transform, (src.height, src.width))
@@ -223,7 +235,7 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
             for r0 in range(0, src.height, tile):
                 for c0 in range(0, src.width, tile):
                     win = Window(c0, r0, min(tile, src.width - c0), min(tile, src.height - r0))
-                    data = src.read(window=win, masked=True)
+                    data = src.read(use, window=win, masked=True)
                     valid = ~np.ma.getmaskarray(data).any(axis=0)
                     img = scale_for_seg(data.filled(0), seg_idx, lo, hi)
                     lbl = segment(img, valid, target_px, compactness)
@@ -309,7 +321,7 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                    "urban_green_outside_ward_ha": ugs_out_ha,
                    "a_labels_dropped_by_class": a_dropped,
                    "params": {"obj_ha": obj_ha, "parent_factor": PARENT_FACTOR, "compactness": compactness, "ctx_radius_m": ctx_radius_m, "tile": tile, "trees": trees,
-                              "seed": seed, "seg_bands": SEG_BANDS, "purity_a": PURITY_A, "purity_b": PURITY_B,
+                              "seed": seed, "seg_bands": SEG_BANDS, "excluded_bands": [b for b in all_names if b not in names], "purity_a": PURITY_A, "purity_b": PURITY_B,
                               "a_min_agree": A_MIN_AGREE},
                    "note": "Chỉ số trên khối kiểm tra là mức khớp với nhãn lô rừng và mẫu B, chưa phải độ chính xác bản đồ (dùng mẫu C + olofsson.py)."}
         if len(te):
@@ -349,11 +361,13 @@ def main() -> None:
     ap.add_argument("--tile", type=int, default=2048, help="giảm nếu thiếu RAM (khoảng 0,3 GB mỗi 1024² với 34 kênh int16; ảnh 10 m toàn tỉnh nên giữ 2048)")
     ap.add_argument("--trees", type=int, default=300)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--exclude-bands", nargs="*", default=[], metavar="CHUOI",
+                    help="bỏ kênh có tên chứa chuỗi này, vd _desc_ khi S1 đi xuống không phủ kín tỉnh")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     if not a.train and not a.labels_a:
         ap.error("cần --train hoặc --labels-a")
-    m = run(a.stack, a.train, a.labels_a, a.out, a.obj_ha, a.compactness, a.tile, a.trees, seed=a.seed, phuong=a.phuong)
+    m = run(a.stack, a.train, a.labels_a, a.out, a.obj_ha, a.compactness, a.tile, a.trees, seed=a.seed, phuong=a.phuong, exclude=tuple(a.exclude_bands))
     print(json.dumps({k: m[k] for k in ("n_objects", "n_train_objects", "cv_macro_f1_mean", "cv_macro_f1_sd")}, ensure_ascii=False))
 
 
