@@ -16,7 +16,7 @@ Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng 
 | 6 | Urban green space | Cây xanh, thảm cỏ, công viên xen trong khu xây dựng | Không |
 | 7 | Other land | Đất trống, đá lộ, bãi cát, đất san lấp, mỏ | maldlr 87 đến 92 (DT1) |
 
-**Mọi lớp do mô hình phân từ dữ liệu ảnh** (S2, S1, DEM ALOS). Dữ liệu ngoài ảnh chỉ để dựa vào: lô rừng 2024 là nhãn gợi ý cho huấn luyện (mẫu B ưu tiên khi trái nhau, đối tượng lẫn lớp bị bỏ); ranh 3 phường chỉ để đối chiếu (`obia.py --phuong` báo diện tích Urban green space ngoài phường để xem lại, không đổi lớp); số liệu thống kê chỉ để so sánh. Để mô hình tách cây xanh đô thị với rừng, mỗi đối tượng có thêm trung bình 6 kênh phân đoạn trong vùng 600 m × 600 m quanh nó (đặc trưng ngữ cảnh lấy từ ảnh).
+**Mọi lớp do mô hình phân từ dữ liệu ảnh** (S2, S1, DEM ALOS). Dữ liệu ngoài ảnh chỉ để dựa vào: lô rừng (lớp `F4_DBR_2024`, hiện trạng cuối 2024) là nhãn gợi ý cho huấn luyện: mẫu B ưu tiên khi trái nhau, đối tượng lẫn lớp bị bỏ, và nhãn lô bị bỏ nếu mô hình kiểm định chéo theo khối không thấy nó trên ảnh 2026 (xác suất ngoài fold dưới 0,3, `A_MIN_AGREE`); ranh 3 phường chỉ để đối chiếu (`obia.py --phuong` báo diện tích Urban green space ngoài phường để xem lại, không đổi lớp); số liệu thống kê chỉ để so sánh. Để mô hình tách cây xanh đô thị với rừng, mỗi đối tượng có thêm trung bình 6 kênh phân đoạn trong vùng 600 m × 600 m quanh nó (đặc trưng ngữ cảnh lấy từ ảnh).
 
 ## Quy trình và trạng thái
 
