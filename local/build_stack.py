@@ -13,7 +13,6 @@ import argparse
 import json
 import logging
 import math
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -70,9 +69,32 @@ def read_on_grid(path: Path, names: list[str], tr, w, h, win: Window, resampling
         if b[0] >= bounds[2] or b[2] <= bounds[0] or b[1] >= bounds[3] or b[3] <= bounds[1]:
             return None
         idx = [band_by_name(src, n) for n in names]
+        if src.crs == CRS and src.res == (RES, RES) and abs((src.transform.c - tr.c) / RES % 1) < 1e-6 \
+                and abs((src.transform.f - tr.f) / RES % 1) < 1e-6:
+            # cùng lưới 10 m (ảnh Kaggle): đọc thẳng cửa sổ, không nội suy lại
+            sw = rasterio.windows.from_bounds(*bounds, transform=src.transform).round_offsets().round_lengths()
+            a = src.read(idx, window=sw, boundless=True, fill_value=src.nodata or 0).astype(np.float32)
+            if src.nodata is not None and src.nodata != 0:
+                a[a == src.nodata] = 0
+            return a
         with WarpedVRT(src, crs=CRS, transform=tr, width=w, height=h, resampling=resampling,
                        src_nodata=src.nodata if src.nodata is not None else 0, nodata=0) as vrt:
             return vrt.read(idx, window=win).astype(np.float32)
+
+
+def nanquantile0(x: np.ndarray, qs: tuple[float, ...]) -> list[np.ndarray]:
+    """Phân vị (nội suy tuyến tính như numpy) theo trục 0, bỏ NaN; nhanh hơn np.nanpercentile nhiều lần."""
+    x = np.sort(x, axis=0)                                # NaN dồn về cuối
+    n = np.isfinite(x).sum(0)
+    out = []
+    for q in qs:
+        pos = q * np.maximum(n - 1, 0)
+        lo = np.floor(pos).astype(np.int64)
+        hi = np.minimum(lo + 1, np.maximum(n - 1, 0))
+        a = np.take_along_axis(x, lo[None], 0)[0]
+        b = np.take_along_axis(x, hi[None], 0)[0]
+        out.append(np.where(n > 0, a + (b - a) * (pos - lo), np.nan))
+    return out
 
 
 def nd(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -96,9 +118,7 @@ def s2_block(files: list[Path], tr, w, h, win) -> tuple[dict, np.ndarray]:
         return {b: np.full(shape, np.nan, np.float32) for b in S2_BANDS}, np.zeros(shape, np.int16)
     s = np.stack(stack)                                  # (t, band, y, x)
     n = np.isfinite(s[:, 0]).sum(0).astype(np.int16)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)  # điểm ảnh không có quan sát nào
-        med = np.nanmedian(s, axis=0)
+    med = nanquantile0(s, (0.5,))[0]
     return dict(zip(S2_BANDS, med)), n
 
 
@@ -115,10 +135,9 @@ def s1_block(files: list[Path], tr, w, h, win, d: str) -> dict:
     shape = (win.height, win.width)
     if not vv:
         return {s.format(d=d): np.full(shape, np.nan, np.float32) for s in S1_STATS}
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        V, H = np.stack(vv), np.stack(vh)
-        p = {k: np.nanpercentile(x, (50, 10, 90), axis=0) for k, x in (("VV", V), ("VH", H))}
+    p = {"VV": nanquantile0(np.stack(vv), (0.5, 0.1, 0.9))}
+    del vv
+    p["VH"] = nanquantile0(np.stack(vh), (0.5, 0.1, 0.9))
     db = lambda x: 10 * np.log10(x)  # noqa: E731
     out = {f"VV_{d}_med": db(p["VV"][0]), f"VH_{d}_med": db(p["VH"][0]),
            f"VV_{d}_p10": db(p["VV"][1]), f"VH_{d}_p10": db(p["VH"][1]),
@@ -146,25 +165,49 @@ SCALE = {**{f"{b}_med": 10000 for b in S2_BANDS}, **{f"{i}_med": 10000 for i in 
          "elev": 1, "slope": 100, "northness": 10000, "eastness": 10000}
 
 
-def run(s2: list[Path], s1_asc: list[Path], s1_desc: list[Path], dem: Path, aoi: Path, out: Path,
-        tile: int = 2048) -> dict:
-    """Ghi tệp chồng 34 kênh; trả thống kê số điểm ảnh hợp lệ để ghi nhật ký."""
+IMG_NAMES, DEM_NAMES = NAMES[:-4], NAMES[-4:]
+
+
+def _write_tile(path: Path, blk: np.ndarray, names: list[str], win: Window, tr) -> None:
+    prof = dict(driver="GTiff", width=win.width, height=win.height, count=len(names), dtype="int16", crs=CRS,
+                transform=rasterio.windows.transform(win, tr), nodata=NODATA, compress="deflate", predictor=2)
+    tmp = path.with_suffix(".part")
+    with rasterio.open(tmp, "w", **prof) as d:
+        d.write(blk)
+    tmp.replace(path)                                   # ô dở dang không bao giờ mang tên tệp xong
+
+
+def _to_int16(v: dict, names: list[str], inside: np.ndarray) -> np.ndarray:
+    blk = np.empty((len(names), *inside.shape), np.int16)
+    for j, name in enumerate(names):
+        x = np.asarray(v[name], np.float64) * SCALE[name]
+        blk[j] = np.where(np.isfinite(x) & inside, np.clip(np.round(np.nan_to_num(x)), -32767, 32767), NODATA)
+    return blk
+
+
+def run(s2: list[Path], s1_asc: list[Path], s1_desc: list[Path], dem: Path | None, aoi: Path, out: Path,
+        tile: int = 2048, worker: int = 0, workers: int = 1) -> dict | None:
+    """Tính từng ô vào thư mục <out>_tiles (chạy lại thì bỏ qua ô đã xong), rồi ghép thành tệp chồng 34 kênh.
+
+    Phần ảnh (30 kênh) và phần địa hình (4 kênh) là hai tệp riêng mỗi ô, nên có thể chạy phần ảnh trước khi có DEM.
+    Trả thống kê khi đã ghép, None khi còn thiếu DEM.
+    """
     tr, w, h, geoms = grid(aoi)
+    work = out.parent / (out.stem + "_tiles")
+    work.mkdir(parents=True, exist_ok=True)
     log.info("Lưới %d x %d điểm ảnh, %d S2, %d S1 asc, %d S1 desc", w, h, len(s2), len(s1_asc), len(s1_desc))
-    prof = dict(driver="GTiff", width=w, height=h, count=len(NAMES), dtype="int16", crs=CRS, transform=tr,
-                nodata=NODATA, tiled=True, blockxsize=512, blockysize=512, compress="deflate", predictor=2,
-                BIGTIFF="IF_SAFER")
-    n_valid, n_aoi, n_no_s2 = 0, 0, 0
-    with rasterio.open(out, "w", **prof) as dst:
-        for i, name in enumerate(NAMES, 1):
-            dst.set_band_description(i, name)
-        for r0 in range(0, h, tile):
-            for c0 in range(0, w, tile):
-                win = Window(c0, r0, min(tile, w - c0), min(tile, h - r0))
-                inside = ~geometry_mask(geoms, out_shape=(win.height, win.width),
-                                        transform=rasterio.windows.transform(win, tr))
-                if not inside.any():
-                    continue
+    wins = []
+    for r0 in range(0, h, tile):
+        for c0 in range(0, w, tile):
+            win = Window(c0, r0, min(tile, w - c0), min(tile, h - r0))
+            inside = ~geometry_mask(geoms, out_shape=(win.height, win.width), transform=rasterio.windows.transform(win, tr))
+            if not inside.any():
+                continue
+            wins.append(win)
+            if (len(wins) - 1) % workers != worker:          # chia ô cho nhiều tiến trình chạy song song
+                continue
+            fi, fd = work / f"{r0}_{c0}_img.tif", work / f"{r0}_{c0}_dem.tif"
+            if not fi.exists():
                 med, n = s2_block(s2, tr, w, h, win)
                 v = {**{f"{b}_med": med[b] for b in S2_BANDS}, "S2_n": n}
                 v.update({"NDVI_med": nd(med["B08"], med["B04"]), "MNDWI_med": nd(med["B03"], med["B11"]),
@@ -172,18 +215,34 @@ def run(s2: list[Path], s1_asc: list[Path], s1_desc: list[Path], dem: Path, aoi:
                           "BSI_med": nd(med["B11"] + med["B04"], med["B08"] + med["B02"])})
                 v.update(s1_block(s1_asc, tr, w, h, win, "asc"))
                 v.update(s1_block(s1_desc, tr, w, h, win, "desc"))
-                v.update(dem_block(dem, tr, w, h, win))
-                blk = np.empty((len(NAMES), win.height, win.width), np.int16)
-                for j, name in enumerate(NAMES):
-                    x = np.asarray(v[name], np.float64) * SCALE[name]
-                    ok = np.isfinite(x) & inside
-                    blk[j] = np.where(ok, np.clip(np.round(np.nan_to_num(x)), -32767, 32767), NODATA)
-                blk[NAMES.index("S2_n")] = np.where(inside, n, NODATA)
-                dst.write(blk, window=win)
-                n_aoi += int(inside.sum())
-                n_valid += int((inside & (blk != NODATA).all(0)).sum())
-                n_no_s2 += int((inside & (n == 0)).sum())
-                log.info("Ô %d,%d xong", r0, c0)
+                blk = _to_int16(v, IMG_NAMES, inside)
+                blk[IMG_NAMES.index("S2_n")] = np.where(inside, n, NODATA)
+                _write_tile(fi, blk, IMG_NAMES, win, tr)
+                log.info("Ô ảnh %d,%d xong", win.row_off, win.col_off)
+            if dem is not None and not fd.exists():
+                _write_tile(fd, _to_int16(dem_block(dem, tr, w, h, win), DEM_NAMES, inside), DEM_NAMES, win, tr)
+    if workers > 1:
+        log.info("Tiến trình %d/%d xong phần của mình; chạy lại một tiến trình (mặc định) để ghép", worker, workers)
+        return None
+    if dem is None:
+        log.info("Chưa có DEM: đã xong phần ảnh của %d ô, chạy lại với --dem để ghép", len(wins))
+        return None
+    prof = dict(driver="GTiff", width=w, height=h, count=len(NAMES), dtype="int16", crs=CRS, transform=tr,
+                nodata=NODATA, tiled=True, blockxsize=512, blockysize=512, compress="deflate", predictor=2,
+                BIGTIFF="IF_SAFER")
+    n_valid = n_aoi = n_no_s2 = 0
+    with rasterio.open(out, "w", **prof) as dst:
+        for i, name in enumerate(NAMES, 1):
+            dst.set_band_description(i, name)
+        for win in wins:
+            with rasterio.open(work / f"{win.row_off}_{win.col_off}_img.tif") as a, \
+                    rasterio.open(work / f"{win.row_off}_{win.col_off}_dem.tif") as d:
+                blk = np.concatenate([a.read(), d.read()])
+            dst.write(blk, window=win)
+            inside = blk[NAMES.index("S2_n")] != NODATA
+            n_aoi += int(inside.sum())
+            n_valid += int((inside & (blk != NODATA).all(0)).sum())
+            n_no_s2 += int((inside & (blk[NAMES.index("S2_n")] == 0)).sum())
     stats = {"pixels_in_aoi": n_aoi, "pixels_all_bands_valid": n_valid, "pixels_without_s2": n_no_s2,
              "bands": NAMES, "s2_offset": S2_OFFSET, "scl_masked": list(SCL_BAD)}
     out.with_suffix(".json").write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -197,16 +256,19 @@ def main() -> None:
     ap.add_argument("--s2", type=Path, required=True, help="thư mục GeoTIFF S2 L2A (kênh B01..B12, SCL)")
     ap.add_argument("--s1-asc", type=Path, required=True, help="thư mục GeoTIFF S1 RTC hướng lên")
     ap.add_argument("--s1-desc", type=Path, required=True, help="thư mục GeoTIFF S1 RTC hướng xuống")
-    ap.add_argument("--dem", type=Path, required=True, help="DEM ALOS AW3D30 (tệp hoặc VRT ghép 6 ô)")
+    ap.add_argument("--dem", type=Path, help="DEM ALOS AW3D30 (tệp hoặc VRT ghép 6 ô); bỏ trống thì chỉ tính phần ảnh")
     ap.add_argument("--aoi", type=Path, required=True, help="ranh_tinh_dienbien_2025.geojson")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--tile", type=int, default=2048)
+    ap.add_argument("--worker", type=int, default=0)
+    ap.add_argument("--workers", type=int, default=1)
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     tif = lambda d: sorted(d.glob("*.tif"))  # noqa: E731
     s1_desc = [p for p in tif(a.s1_desc) if "_asc_" not in p.name]   # thư mục sentinel_1/ của bộ clean chỉ có hướng xuống
-    stats = run(tif(a.s2), tif(a.s1_asc), s1_desc, a.dem, a.aoi, a.out, a.tile)
-    print(json.dumps({k: v for k, v in stats.items() if k != "bands"}, ensure_ascii=False))
+    stats = run(tif(a.s2), tif(a.s1_asc), s1_desc, a.dem, a.aoi, a.out, a.tile, a.worker, a.workers)
+    if stats:
+        print(json.dumps({k: v for k, v in stats.items() if k != "bands"}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

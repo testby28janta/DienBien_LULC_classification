@@ -56,7 +56,7 @@ Tệp do bước 2 tạo phải có đúng tên kênh (ghi trong mô tả kênh 
 
 - Sentinel-2 L2A, 9 cảnh đơn ngày 22/9 đến 28/11/2026 (thư mục `sentinel_2/` của `kvnc-satellite-imagery-clean-2026`). Phản xạ = (DN + BOA_ADD_OFFSET) / 10000, BOA_ADD_OFFSET = -1000 với processing baseline từ 04.00; kiểm lại từng cảnh (bộ dữ liệu báo B02 phân vị 1 = 1137). Che theo SCL các mã 0, 1, 3, 8, 9, 10 trước khi lấy trung vị; ghi số quan sát hợp lệ vào `S2_n`.
 - Sentinel-1 RTC gamma0 tuyến tính (VV, VH), quỹ đạo lên 26 (17 ngày, 06/6 đến 10/12/2026, bộ `kvnc-sentinel-1-asc26-2026`) và quỹ đạo xuống 164, 62 (thư mục `sentinel_1/` của bộ clean). Thống kê theo thời gian tính trên giá trị tuyến tính rồi đổi sang dB; không gộp hướng lên và hướng xuống. Trước khi gộp hai quỹ đạo xuống, so trung vị VH trên rừng ổn định giữa quỹ đạo 164 và 62: lệch quá 0,5 dB thì tách thành hai nhóm kênh.
-- ALOS World 3D 30 m (AW3D30) phiên bản 4.1 của JAXA, kênh DSM, 6 ô 1° × 1° (N20 đến N22, E102 đến E103), đưa về lưới 10 m bằng nội suy song tuyến. Đây là mô hình bề mặt (gồm cả tán rừng, nhà), nên độ dốc dưới rừng dày bị làm trơn; dùng làm đặc trưng, không dùng để tính thủy văn. Không dựng DEM từ ảnh: S1 RTC không còn pha để chạy InSAR, Sentinel-2 không chụp lập thể.
+- ALOS World 3D 30 m (AW3D30) phiên bản 3.2 của JAXA, kênh DSM, 6 ô 1° × 1° (N20 đến N22, E102 đến E103), tải không cần tài khoản qua JAXA Earth API (COG, bộ `JAXA.EORC_ALOS.PRISM_AW3D30.v3.2_global`, mức 3, 1"),, đưa về lưới 10 m bằng nội suy song tuyến. Đây là mô hình bề mặt (gồm cả tán rừng, nhà), nên độ dốc dưới rừng dày bị làm trơn; dùng làm đặc trưng, không dùng để tính thủy văn. Không dựng DEM từ ảnh: S1 RTC không còn pha để chạy InSAR, Sentinel-2 không chụp lập thể.
 - Không dùng Landsat của bộ clean (30 m, ít cảnh).
 
 | Nhóm | Tên kênh | Hệ số lưu |
@@ -77,7 +77,7 @@ Giới hạn thời gian: S1 có từ tháng 6 đến tháng 12/2026, S2 chỉ c
 1. Chọn mẫu: mở trang web ở trên. Mẫu lưu trong trình duyệt đang dùng; sau mỗi buổi bấm Xuất GeoJSON và đưa tệp vào `data/samples/`.
 2. Ảnh: tải hai bộ Kaggle `hanhtmnguyen/kvnc-sentinel-1-asc26-2026` và `hanhtmnguyen/kvnc-satellite-imagery-clean-2026` (khoảng 21 GB) về ổ máy, dựng tệp chồng theo hợp đồng kênh.
    ```
-   python local/build_stack.py --s2 D:/kvnc/sentinel_2 --s1-asc D:/kvnc/sentinel_1_asc26 --s1-desc D:/kvnc/sentinel_1 --dem D:/dem/alos_dienbien.vrt --aoi D:/dienbien/rung_2024/ranh_tinh_dienbien_2025.geojson --out D:/dienbien/dienbien_features_2026.tif
+   python local/build_stack.py --s2 D:/kvnc/sentinel_2 --s1-asc D:/kvnc/sentinel_1_asc26 --s1-desc D:/kvnc/sentinel_1 --dem D:/dem/aw3d30_v32_dienbien.tif --aoi D:/dienbien/rung_2024/ranh_tinh_dienbien_2025.geojson --out D:/dienbien/dienbien_features_2026.tif
    ```
    Cần khoảng 30 GB đĩa trống (21 GB ảnh, khoảng 6 GB tệp ra) và 8 GB RAM với `--tile 2048` (giảm `--tile 1024` nếu thiếu RAM). Kèm theo là tệp `.json` ghi số điểm ảnh đủ 34 kênh và số điểm ảnh không có quan sát S2.
    Dữ liệu rừng và ranh xã (chạy trên máy bạn, khoảng 452 lần gọi, nghỉ 1 giây mỗi lần; chạy lại được nếu đứt):

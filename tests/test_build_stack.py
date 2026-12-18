@@ -71,3 +71,15 @@ def test_stack_values_and_contract(scene):
     assert np.allclose(b["eastness"][c], -10000, atol=5)                           # dốc lên phía đông, sườn quay tây
     assert (a[:, ~inside] == NODATA).all()
     assert stats["pixels_all_bands_valid"] == stats["pixels_in_aoi"]
+
+
+def test_image_first_then_dem_resumes(scene):
+    t = scene
+    args = (sorted((t / "s2").glob("*.tif")), sorted((t / "asc").glob("*.tif")), sorted((t / "desc").glob("*.tif")))
+    out = t / "stack2.tif"
+    assert run(*args, None, t / "aoi.geojson", out, tile=32) is None and not out.exists()
+    tiles = sorted((t / "stack2_tiles").glob("*_img.tif"))
+    mtimes = [p.stat().st_mtime_ns for p in tiles]
+    stats = run(*args, t / "dem.tif", t / "aoi.geojson", out, tile=32)
+    assert [p.stat().st_mtime_ns for p in tiles] == mtimes        # ô ảnh đã xong không tính lại
+    assert stats["pixels_all_bands_valid"] == stats["pixels_in_aoi"] > 0
