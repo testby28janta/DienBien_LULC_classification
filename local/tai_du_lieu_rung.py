@@ -28,15 +28,17 @@ MATINH_2025 = 13
 PAGE = 500                      # giới hạn của cổng: xin nhiều hơn vẫn chỉ nhận 500
 UA = "DienBien_LULC_classification (nghien cuu; github.com/testby28janta/DienBien_LULC_classification)"
 
-# Mã loại đất loại rừng (maldlr) -> lớp viễn thám gợi ý của đề tài; 0 = không dùng làm nhãn (mơ hồ hoặc không phải lớp của ta)
-#  1-64 rừng tự nhiên (4); 65-76 rừng trồng (5); 83-86 đất có cây gỗ tái sinh (6); 97 mặt nước (7)
-#  77-82 đã trồng chưa thành rừng, 87-96 đất trống và có cây nông nghiệp, 98 cây lâm nghiệp khác: 0
+# Mã loại đất loại rừng (maldlr) -> lớp của đề tài (7 lớp); 0 = không dùng làm nhãn
+#  1-64 rừng tự nhiên, 65-76 rừng trồng, 83-86 đất trống có cây gỗ tái sinh (DT2): 4 rừng và cây bụi
+#  93-96 đất có cây nông nghiệp: 3 nông nghiệp; 97 mặt nước: 5
+#  77-82 đã trồng chưa thành rừng, 87-92 đất trống không có cây gỗ tái sinh (DT1, dễ lẫn nương bỏ hóa), 98 khác: 0
+# Lớp 4 ở đây là thảm thực vật; trong phường obia.py --phuong đổi thành 6 (cây xanh đô thị).
 def lop_goi_y(maldlr: int | None) -> int:
-    """Lớp 1..9 của đề tài suy từ maldlr, hoặc 0 nếu không đủ rõ để làm nhãn."""
+    """Lớp 1..7 của đề tài suy từ maldlr, hoặc 0 nếu không đủ rõ để làm nhãn."""
     if maldlr is None:
         return 0
     m = int(maldlr)
-    return 4 if 1 <= m <= 64 else 5 if 65 <= m <= 76 else 6 if 83 <= m <= 86 else 7 if m == 97 else 0
+    return 4 if 1 <= m <= 76 or 83 <= m <= 86 else 3 if 93 <= m <= 96 else 5 if m == 97 else 0
 
 
 def get(params: dict, retries: int = 4, timeout: int = 180) -> dict:

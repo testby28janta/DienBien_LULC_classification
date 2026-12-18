@@ -9,7 +9,7 @@ from rasterio.transform import from_origin, xy
 from rasterio.warp import transform
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "local"))
-from obia import SEG_BANDS, blk_hash, object_stats, pick_label, label_counts, run  # noqa: E402
+from obia import SEG_BANDS, apply_urban_rule, blk_hash, object_stats, pick_label, label_counts, run  # noqa: E402
 
 H = W = 320
 TR = from_origin(300000, 2440000, 20, 20)
@@ -104,10 +104,35 @@ def test_obia_with_points_multi_tile(tmp_path):
 def test_obia_with_auto_labels_only(tmp_path):
     t = make_stack(tmp_path / "stack.tif")
     noisy = t.copy()
-    noisy[np.random.default_rng(3).random(t.shape) < 0.1] = 9      # 10% nhãn A sai
+    noisy[np.random.default_rng(3).random(t.shape) < 0.1] = 2      # 10% nhãn A sai, lớp không có thật
     with rasterio.open(tmp_path / "a.tif", "w", driver="GTiff", width=W, height=H, count=1, dtype="uint8",
                        crs="EPSG:32648", transform=TR, nodata=0) as d:
         d.write(noisy[None])
     m = run(tmp_path / "stack.tif", [], tmp_path / "a.tif", tmp_path / "out", obj_ha=0.4, tile=128, trees=50)
     check_map(tmp_path / "out", t)
-    assert m["train_by_class"][9] == 0               # nhãn nhiễu không qua được ngưỡng độ thuần
+    assert m["train_by_class"][2] == 0               # nhãn nhiễu không qua được ngưỡng độ thuần
+
+
+def test_urban_rule_swaps_vegetation_only():
+    pred = np.array([1, 4, 6, 4, 6, 3])
+    urban = np.array([True, True, True, False, False, True])
+    assert apply_urban_rule(pred, urban).tolist() == [1, 6, 6, 4, 4, 3]
+
+
+def test_obia_urban_rule_with_ward_polygon(tmp_path):
+    # phường giả = nửa trên ảnh: góc phải trên (4) thành 6, góc trái dưới (6) thành 4
+    t = make_stack(tmp_path / "stack.tif")
+    make_points(tmp_path / "b.geojson")
+    (x0, y0), (x1, y1) = xy(TR, 0, 0, offset="ul"), xy(TR, H // 2, W, offset="ul")
+    lon, lat = transform("EPSG:32648", "EPSG:4326", [x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0])
+    wards = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"xa": "Phường Thử"}, "geometry": {"type": "Polygon", "coordinates": [list(zip(lon, lat))]}},
+        {"type": "Feature", "properties": {"xa": "Xã Thử"}, "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}]}
+    (tmp_path / "xa.geojson").write_text(json.dumps(wards), encoding="utf-8")
+    m = run(tmp_path / "stack.tif", [tmp_path / "b.geojson"], None, tmp_path / "out", obj_ha=0.4, tile=128, trees=50,
+            phuong=tmp_path / "xa.geojson")
+    expect = t.copy()
+    expect[:H // 2][t[:H // 2] == 4] = 6
+    expect[H // 2:][t[H // 2:] == 6] = 4
+    check_map(tmp_path / "out", expect)
+    assert m["urban_rule"] is True

@@ -1,5 +1,10 @@
 """Phân loại có giám sát dựa trên đối tượng (OBIA) cho tệp chồng đặc trưng Điện Biên 2026.
 
+Bảy lớp: 1 xây dựng mật độ cao (bề mặt xây dựng >= 60% đối tượng), 2 xây dựng mật độ thấp (20-60%),
+3 nông nghiệp, 4 rừng và cây bụi, 5 mặt nước, 6 cây xanh đô thị, 7 đất khác.
+Lớp 4 và 6 cùng là thảm thực vật tự nhiên hoặc trồng cảnh; khác nhau ở vị trí: với --phuong, đối tượng
+dự đoán là 4 hoặc 6 có tâm trong ranh phường thành 6, ngoài phường thành 4.
+
 Các bước: phân đoạn SLIC theo ô -> đặc trưng đối tượng (trung bình, độ lệch chuẩn mọi kênh, diện tích,
 độ thuôn) -> nhãn đối tượng từ mẫu B (công cụ web) và raster nhãn lô rừng 2024 (tùy chọn, có kiểm tra độ thuần)
 -> chia theo khối 5 km (cùng công thức băm với docs/index.html và gee/) -> Random Forest, kiểm định chéo
@@ -30,13 +35,15 @@ from sklearn.metrics import confusion_matrix, f1_score
 from sklearn.model_selection import GroupKFold
 
 log = logging.getLogger("obia")
-CLASSES = list(range(1, 10))
-SEG_BANDS = ["B4_dry", "B8_dry", "B11_dry", "B8_wet", "NDVI_p50", "VH_wet"]
+CLASSES = list(range(1, 8))
+VEG_RURAL, VEG_URBAN = 4, 6           # cùng loại thảm thực vật, tách bằng ranh phường
+SEG_BANDS = ["B04_med", "B08_med", "B11_med", "NDVI_med", "VV_asc_med", "VH_asc_med"]
 BLOCK_M, TEST_PCT = 5000, 20          # phải khớp với docs/index.html và gee/dienbien_lulc_2026.js
 PURITY_A, PURITY_B = 0.8, 0.7          # tỷ lệ tối thiểu của lớp trội trong đối tượng để nhận nhãn
 
 
 PARENT_FACTOR = 4                      # đối tượng cấp cha lớn gấp 4 lần cấp con (ngữ cảnh đa thang)
+PALETTE = {1: "#c0262d", 2: "#f29a5c", 3: "#f2e266", 4: "#2e7d32", 5: "#3b82c4", 6: "#8fd16a", 7: "#bdb8ad"}  # khớp web, GEE
 
 
 def segment(img: np.ndarray, valid: np.ndarray, target_px: float, compactness: float) -> np.ndarray:
@@ -125,7 +132,7 @@ def read_training(paths: list[Path], crs, transform, shape) -> np.ndarray:
                 continue
             c = int(pr["class"])
             if c not in CLASSES:
-                raise ValueError(f"{p.name}: lớp {c} ngoài 1..9")
+                raise ValueError(f"{p.name}: lớp {c} ngoài 1..{CLASSES[-1]}")
             shapes.append((transform_geom("EPSG:4326", crs, f["geometry"]), c))
     log.info("Mẫu B: %d đối tượng hình học", len(shapes))
     if not shapes:
@@ -133,7 +140,7 @@ def read_training(paths: list[Path], crs, transform, shape) -> np.ndarray:
     return rasterize(shapes, out_shape=shape, transform=transform, fill=0, dtype="uint8")
 
 
-C_POINTS = {1: 80, 2: 100, 3: 50, 4: 120, 5: 50, 6: 100, 7: 50, 8: 50, 9: 50}   # tối thiểu 50 cho lớp hiếm
+C_POINTS = {1: 50, 2: 60, 3: 100, 4: 120, 5: 50, 6: 50, 7: 50}   # tối thiểu 50 cho lớp hiếm
 
 
 def write_sample_c(map_path: Path, csv_path: Path, seed: int) -> None:
@@ -151,8 +158,26 @@ def write_sample_c(map_path: Path, csv_path: Path, seed: int) -> None:
     csv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
+def phuong_mask(path: Path, crs, transform, shape) -> np.ndarray:
+    """Raster 0/1 của các phường (tên xã bắt đầu bằng "Phường") từ ranh_xa_dienbien_2025.geojson."""
+    fs = [f for f in json.loads(path.read_text(encoding="utf-8"))["features"]
+          if str((f.get("properties") or {}).get("xa", "")).strip().lower().startswith("phường")]
+    if not fs:
+        raise ValueError(f"{path.name}: không có xã nào tên bắt đầu bằng 'Phường'")
+    log.info("Ranh đô thị: %d phường", len(fs))
+    return rasterize([(transform_geom("EPSG:4326", crs, f["geometry"]), 1) for f in fs],
+                     out_shape=shape, transform=transform, fill=0, dtype="uint8")
+
+
+def apply_urban_rule(pred: np.ndarray, in_urban: np.ndarray) -> np.ndarray:
+    """Thực vật (4 hoặc 6) trong phường là cây xanh đô thị (6), ngoài phường là rừng và cây bụi (4)."""
+    veg = (pred == VEG_RURAL) | (pred == VEG_URBAN)
+    return np.where(veg, np.where(in_urban, VEG_URBAN, VEG_RURAL), pred).astype(pred.dtype)
+
+
 def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha: float = 1.0,
-        compactness: float = 0.1, tile: int = 2048, trees: int = 300, max_per_class: int = 3000, seed: int = 42) -> dict:
+        compactness: float = 0.1, tile: int = 2048, trees: int = 300, max_per_class: int = 3000, seed: int = 42,
+        phuong: Path | None = None) -> dict:
     """Chạy toàn bộ OBIA; trả về các chỉ số đã ghi vào metrics.json."""
     t0 = time.time()
     out.mkdir(parents=True, exist_ok=True)
@@ -195,7 +220,7 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                         lb = pick_label(label_counts(lbl, lab_b[r0:r0 + win.height, c0:c0 + win.width], n), PURITY_B, 0.0)[1:]
                         if a_src is not None:
                             la = a_src.read(1, window=win)
-                            la = np.where((la >= 1) & (la <= 9), la, 0).astype(np.int64)
+                            la = np.where((la >= 1) & (la <= CLASSES[-1]), la, 0).astype(np.int64)
                             lb = np.where(lb > 0, lb, pick_label(label_counts(lbl, la, n), PURITY_A, 0.8)[1:])
                         xs, ys = rasterio.transform.xy(src.transform, sh[:, 2] + r0, sh[:, 3] + c0)
                         feats.append(np.column_stack([st, sh[:, :2], pfeat]).astype(np.float32))
@@ -233,6 +258,13 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
         pred = np.zeros(offset + 1, np.uint8)
         for i in range(0, len(X), 200000):
             pred[1 + i:1 + i + 200000] = model.predict(X[i:i + 200000])
+        if phuong is not None:
+            urban = phuong_mask(phuong, src.crs, src.transform, (src.height, src.width))
+            r, c = rasterio.transform.rowcol(src.transform, xy[:, 0], xy[:, 1])
+            in_urban = urban[np.clip(r, 0, src.height - 1), np.clip(c, 0, src.width - 1)] > 0
+            pred[1:] = apply_urban_rule(pred[1:], in_urban)
+        else:
+            log.warning("Không có --phuong: lớp 4 và 6 giữ nguyên dự đoán của mô hình, chưa áp luật ranh đô thị")
 
         metrics = {"n_objects": int(offset), "n_train_objects": int(len(tr)), "n_test_objects": int(len(te)),
                    "train_by_class": {int(c): int((y[tr] == c).sum()) for c in CLASSES},
@@ -240,11 +272,12 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                    "cv_macro_f1_sd": float(np.std(cv)) if cv else None, "cv_folds": len(cv),
                    "importance_top20": sorted(zip(feat_names, model.feature_importances_.round(4).tolist()),
                                               key=lambda t: -t[1])[:20],
+                   "urban_rule": phuong is not None,
                    "params": {"obj_ha": obj_ha, "parent_factor": PARENT_FACTOR, "compactness": compactness, "tile": tile, "trees": trees,
                               "seed": seed, "seg_bands": SEG_BANDS, "purity_a": PURITY_A, "purity_b": PURITY_B},
                    "note": "Chỉ số trên khối kiểm tra là mức khớp với nhãn lô rừng và mẫu B, chưa phải độ chính xác bản đồ (dùng mẫu C + olofsson.py)."}
         if len(te):
-            p_te = model.predict(X[te])
+            p_te = pred[1 + te]                  # đã áp luật ranh đô thị, đúng như sản phẩm bản đồ
             metrics |= {"test_macro_f1": float(f1_score(y[te], p_te, average="macro")),
                         "test_oa": float((p_te == y[te]).mean()),
                         "test_confusion": confusion_matrix(y[te], p_te, labels=CLASSES).tolist()}
@@ -255,10 +288,8 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
         with rasterio.open(out / "segments.tif") as seg, rasterio.open(out / "lulc_obia_2026.tif", "w", **cls_prof) as dst:
             for _, win in seg.block_windows(1):
                 dst.write(pred[seg.read(1, window=win)][None], window=win)
-            dst.write_colormap(1, {0: (0, 0, 0, 0), 1: (255, 252, 130, 255), 2: (255, 240, 180, 255),
-                                   3: (255, 210, 160, 255), 4: (170, 255, 50, 255), 5: (180, 255, 180, 255),
-                                   6: (200, 210, 160, 255), 7: (180, 255, 255, 255), 8: (255, 160, 255, 255),
-                                   9: (230, 230, 200, 255)})
+            dst.write_colormap(1, {0: (0, 0, 0, 0), **{c: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
+                                                        for c, h in PALETTE.items()}})
         write_sample_c(out / "lulc_obia_2026.tif", out / "mau_C_phan_tang.csv", seed)
         area = np.bincount(pred[1:], weights=X[:, feat_names.index("area_px")], minlength=10) * px_area_ha
         metrics["map_area_ha_by_class"] = {int(c): round(float(area[c]), 2) for c in CLASSES}
@@ -274,18 +305,19 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stack", type=Path, required=True)
     ap.add_argument("--train", type=Path, nargs="*", default=[], help="GeoJSON mẫu B xuất từ công cụ web")
-    ap.add_argument("--labels-a", type=Path, help="raster nhãn 1..9 trên lưới tệp chồng, vd nhan_rung_2024.tif từ lô rừng; tùy chọn")
+    ap.add_argument("--labels-a", type=Path, help="raster nhãn 1..7 trên lưới tệp chồng, vd nhan_rung_2024.tif từ lô rừng; tùy chọn")
+    ap.add_argument("--phuong", type=Path, help="ranh_xa_dienbien_2025.geojson: tách cây xanh đô thị (6) khỏi rừng và cây bụi (4)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--obj-ha", type=float, default=1.0, help="kích thước đối tượng trung bình (ha); thử 0.5, 1, 2")
     ap.add_argument("--compactness", type=float, default=0.1)
-    ap.add_argument("--tile", type=int, default=2048, help="giảm nếu thiếu RAM (khoảng 0,4 GB mỗi 1024² với 50 kênh int16)")
+    ap.add_argument("--tile", type=int, default=2048, help="giảm nếu thiếu RAM (khoảng 0,3 GB mỗi 1024² với 34 kênh int16; ảnh 10 m toàn tỉnh nên giữ 2048)")
     ap.add_argument("--trees", type=int, default=300)
     ap.add_argument("--seed", type=int, default=42)
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     if not a.train and not a.labels_a:
         ap.error("cần --train hoặc --labels-a")
-    m = run(a.stack, a.train, a.labels_a, a.out, a.obj_ha, a.compactness, a.tile, a.trees, seed=a.seed)
+    m = run(a.stack, a.train, a.labels_a, a.out, a.obj_ha, a.compactness, a.tile, a.trees, seed=a.seed, phuong=a.phuong)
     print(json.dumps({k: m[k] for k in ("n_objects", "n_train_objects", "cv_macro_f1_mean", "cv_macro_f1_sd")}, ensure_ascii=False))
 
 

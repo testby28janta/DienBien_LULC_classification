@@ -58,7 +58,8 @@ code{font-size:12px;overflow-wrap:anywhere}
 <div class="row" style="margin-top:6px" id="toolBtns"><button data-tool="point" class="on" title="P">Điểm (P)</button><button data-tool="poly" title="G">Đa giác (G)</button><button data-tool="select" title="S">Chọn (S)</button><button id="undo" title="Ctrl+Z">Hoàn tác</button></div>
 <div class="mute" id="toolHelp"></div>
 
-<h2>Lớp (phím 1 đến 9)</h2>
+<h2>Lớp (phím 1 đến 7)</h2>
+<div class="mute">Xây dựng: ≥ 60% bề mặt là mái, đường, sân cứng → mật độ cao; 20–60% → mật độ thấp. Cây xanh đô thị chỉ gán trong 3 phường.</div>
 <div class="cls" id="clsBtns"></div>
 
 <div class="row" style="margin-top:8px">
@@ -77,7 +78,7 @@ code{font-size:12px;overflow-wrap:anywhere}
 
 <h2>Xuất</h2>
 <div class="row"><button id="expB">GeoJSON mẫu B</button><button id="expC">CSV mẫu C</button><button id="expAll">GeoJSON tất cả</button></div>
-<div class="mute" style="margin-top:4px">GeoJSON tải lên GEE làm asset (thuộc tính <code>class</code> 1 đến 9, <code>blk_hash</code> 0 đến 99: dưới 20 là khối kiểm tra). CSV mẫu C có cột <code>map_class</code>, <code>ref_class</code> cho hàm Olofsson.</div>
+<div class="mute" style="margin-top:4px">GeoJSON tải lên GEE làm asset (thuộc tính <code>class</code> 1 đến 7, <code>blk_hash</code> 0 đến 99: dưới 20 là khối kiểm tra). CSV mẫu C có cột <code>map_class</code>, <code>ref_class</code> cho hàm Olofsson.</div>
 <button id="clearAll" style="margin-top:8px">Xóa toàn bộ mẫu…</button>
 
 <details><summary>Cách chạy và chuẩn bị ảnh</summary>
@@ -94,12 +95,12 @@ code{font-size:12px;overflow-wrap:anywhere}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
 <script>
 {
-// Mã lớp phủ của đề tài, KHÔNG phải mã loại đất TT 08/2024: quy đổi sang LUC/LUK, RDD/RPH/RSX (theo malr3 lô rừng),
-// BCS/DCS/NCS, MNC/SON, PNN... làm ở bước 7. Màu theo Phụ lục V TT 08/2024 (cây bụi đổi sang xám lục để nhìn thấy trên nền)
+// 7 lớp phủ của đề tài (màu khớp local/obia.py PALETTE và gee/). Xây dựng: ước lượng bằng mắt tỷ lệ mái nhà, đường, sân bê tông
+// trong ô hoặc đa giác: >= 60% là mật độ cao, 20-60% mật độ thấp. Cây xanh đô thị chỉ gán trong ranh phường.
 const CLS = [
-  [1,'LUN','Lúa nước','#fffc82'],[2,'HNK','Cây hằng năm, nương','#fff0b4'],[3,'CLN','Cây lâu năm','#ffd2a0'],
-  [4,'RTN','Rừng tự nhiên','#aaff32'],[5,'RTR','Rừng trồng','#b4ffb4'],[6,'CBC','Cây bụi, cỏ, tái sinh','#c8d2a0'],
-  [7,'MNU','Mặt nước','#b4ffff'],[8,'XDG','Đất xây dựng','#ffa0ff'],[9,'DTR','Đất trống, đá lộ','#e6e6c8']];
+  [1,'XDC','Xây dựng mật độ cao','#c0262d'],[2,'XDT','Xây dựng mật độ thấp','#f29a5c'],[3,'NN','Nông nghiệp','#f2e266'],
+  [4,'RCB','Rừng, cây bụi','#2e7d32'],[5,'MN','Mặt nước','#3b82c4'],[6,'CXDT','Cây xanh đô thị','#8fd16a'],
+  [7,'DK','Đất khác','#bdb8ad']];
 const TARGET = {B:200, C:50};            // mục tiêu tối thiểu mỗi lớp
 const BLOCK = 5000, TEST_PCT = 20;        // phải khớp với script GEE
 const KEY = 'db2026_samples_v1', KEY_LY = 'db2026_layers_v1';
@@ -189,8 +190,8 @@ function render() {
   });
   stats(); selPanel(); blindPanel(); save();
 }
-// ô 3×3 điểm ảnh 20 m quanh điểm đánh giá
-const sq = ll => { const [x, y] = toUTM(ll[0], ll[1]); return [toLL(x - 30, y - 30), toLL(x + 30, y + 30)]; };
+// ô 3×3 điểm ảnh 10 m quanh điểm đánh giá
+const sq = ll => { const [x, y] = toUTM(ll[0], ll[1]); return [toLL(x - 15, y - 15), toLL(x + 15, y + 15)]; };
 const props = () => ({conf: +$('conf').value, interp: $('interp').value.trim(), note: $('note').value.trim(), created: new Date().toLocaleString('sv')});
 function addFeat(type, ll) {
   snap();
@@ -239,7 +240,7 @@ function blindPanel() {
   const done = C.filter(x => x.ref_class).length, f = C[blindIdx];
   $('blindBox').innerHTML = `<h2>Đánh giá mù</h2>
     ${C.length ? `<div>Điểm ${blindIdx + 1}/${C.length} · đã gán ${done} <div class="bar"><b style="width:${100 * done / C.length}%"></b></div></div>
-    <div class="mute">Gán nhãn cho ô 60 m × 60 m (3×3 điểm ảnh 20 m). Lớp bản đồ phân loại và mẫu B đang ẩn.</div>
+    <div class="mute">Gán nhãn cho ô 30 m × 30 m (3×3 điểm ảnh 10 m). Lớp bản đồ phân loại và mẫu B đang ẩn.</div>
     <div>${f && f.ref_class ? 'Đã gán: ' + esc(CLS[f.ref_class - 1][2]) : 'Chưa gán'}</div>
     <div class="row" style="margin-top:4px"><button id="bPrev">← Trước</button><button id="bNext">Sau →</button><button id="bSkip">Điểm chưa gán kế tiếp (N)</button></div>`
     : '<div class="mute">Nhập tệp mẫu phân tầng (CSV hoặc GeoJSON từ GEE) ở mục "Nhập mẫu" để bắt đầu.</div>'}`;
@@ -352,7 +353,7 @@ $('setBtns').onclick = e => { const s = e.target.dataset.set; if (!s) return; se
 $('undo').onclick = () => { const t = undoStack.pop(); if (t) { S = JSON.parse(t); sel = null; render(); } };
 document.addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-  if (e.key >= '1' && e.key <= '9') setClass(+e.key);
+  if (e.key >= '1' && e.key <= String(CLS.length)) setClass(+e.key);
   else if (e.key === 'p') setTool('point'); else if (e.key === 'g') setTool('poly'); else if (e.key === 's') setTool('select');
   else if (e.key === 'Enter') finishPoly(); else if (e.key === 'Escape') { draft = []; drawDraft(); }
   else if (e.key === 'Delete' || e.key === 'Backspace') delSel();
