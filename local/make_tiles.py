@@ -28,9 +28,10 @@ log = logging.getLogger("make_tiles")
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 LAYER_WARN_MB = 150   # một lớp lớn hơn mức này nên giảm mức phóng
 SITE_LIMIT_MB = 900   # GitHub Pages giới hạn trang 1 GB; chừa chỗ cho mã và dữ liệu
-# Màu 7 lớp, phải khớp PALETTE trong obia.py, docs/index.html và gee/; 0 = không dữ liệu
+# Màu lớp, phải khớp PALETTE trong obia.py / retrain.py, docs/index.html và gee/; 0 = không dữ liệu
+# 8-10 là lớp rừng con của retrain.py (núi đá, tre nứa và hỗn giao, rừng trồng)
 PALETTE = {1: (192, 38, 45), 2: (242, 226, 102), 3: (224, 138, 30), 4: (46, 125, 50), 5: (163, 207, 110),
-           6: (59, 130, 196), 7: (189, 184, 173)}
+           6: (59, 130, 196), 7: (189, 184, 173), 8: (122, 139, 58), 9: (38, 166, 154), 10: (142, 91, 181)}
 
 
 def stretch_to_byte(arr: np.ndarray, lo: float, hi: float, valid: np.ndarray) -> np.ndarray:

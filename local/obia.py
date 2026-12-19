@@ -161,13 +161,13 @@ def read_training(paths: list[Path], crs, transform, shape) -> np.ndarray:
 C_POINTS = {1: 50, 2: 100, 3: 60, 4: 120, 5: 100, 6: 50, 7: 50}  # tối thiểu 50 cho lớp hiếm
 
 
-def write_sample_c(map_path: Path, csv_path: Path, seed: int) -> None:
+def write_sample_c(map_path: Path, csv_path: Path, seed: int, points: dict[int, int] | None = None) -> None:
     """Mẫu ngẫu nhiên phân tầng theo lớp bản đồ (tập C), CSV lon,lat,map_class để nhập vào công cụ web."""
     rng = np.random.default_rng(seed + 1)
     with rasterio.open(map_path) as r:
         m = r.read(1).ravel()
         pts = []
-        for c, n in C_POINTS.items():
+        for c, n in (points or C_POINTS).items():
             idx = np.flatnonzero(m == c)
             pick = rng.choice(idx, min(n, len(idx)), replace=False)
             xs, ys = rasterio.transform.xy(r.transform, pick // r.width, pick % r.width)

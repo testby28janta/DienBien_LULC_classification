@@ -1,0 +1,264 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "class": 3,
+    "set": "B",
+    "id": "T01",
+    "conf": 2,
+    "interp": "Claude 19/12/2026: hàng cây trồng theo đường đồng mức trên ảnh Esri World Imagery (năm ảnh không rõ), tán đã khép trên S2 2026; vùng mắc ca Tuần Giáo theo báo chí"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.4085,
+       21.6105
+      ],
+      [
+       103.4115,
+       21.6105
+      ],
+      [
+       103.4115,
+       21.6128
+      ],
+      [
+       103.4085,
+       21.6128
+      ],
+      [
+       103.4085,
+       21.6105
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "class": 3,
+    "set": "B",
+    "id": "T02",
+    "conf": 2,
+    "interp": "Claude 19/12/2026: hàng cây trồng theo đường đồng mức trên ảnh Esri World Imagery (năm ảnh không rõ), tán đã khép trên S2 2026; vùng mắc ca Tuần Giáo theo báo chí"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.4045,
+       21.6078
+      ],
+      [
+       103.4072,
+       21.6078
+      ],
+      [
+       103.4072,
+       21.6095
+      ],
+      [
+       103.4045,
+       21.6095
+      ],
+      [
+       103.4045,
+       21.6078
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "class": 3,
+    "set": "B",
+    "id": "T03",
+    "conf": 2,
+    "interp": "Claude 19/12/2026: hàng cây trồng theo đường đồng mức trên ảnh Esri World Imagery (năm ảnh không rõ), tán đã khép trên S2 2026; vùng mắc ca Tuần Giáo theo báo chí"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.4055,
+       21.6128
+      ],
+      [
+       103.4085,
+       21.6128
+      ],
+      [
+       103.4085,
+       21.6142
+      ],
+      [
+       103.4055,
+       21.6142
+      ],
+      [
+       103.4055,
+       21.6128
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "class": 3,
+    "set": "B",
+    "id": "T04",
+    "conf": 2,
+    "interp": "Claude 19/12/2026: hàng cây trồng theo đường đồng mức trên ảnh Esri World Imagery (năm ảnh không rõ), tán đã khép trên S2 2026; vùng mắc ca Tuần Giáo theo báo chí"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.4045,
+       21.61
+      ],
+      [
+       103.4078,
+       21.61
+      ],
+      [
+       103.4078,
+       21.6115
+      ],
+      [
+       103.4045,
+       21.6115
+      ],
+      [
+       103.4045,
+       21.61
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "class": 3,
+    "set": "B",
+    "id": "T08",
+    "conf": 2,
+    "interp": "Claude 19/12/2026: hàng cây trồng theo đường đồng mức trên ảnh Esri World Imagery (năm ảnh không rõ), tán đã khép trên S2 2026; vùng mắc ca Tuần Giáo theo báo chí"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.4535,
+       21.62
+      ],
+      [
+       103.462,
+       21.62
+      ],
+      [
+       103.462,
+       21.627
+      ],
+      [
+       103.4535,
+       21.627
+      ],
+      [
+       103.4535,
+       21.62
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "class": 3,
+    "set": "B",
+    "id": "T09",
+    "conf": 2,
+    "interp": "Claude 19/12/2026: hàng cây trồng theo đường đồng mức trên ảnh Esri World Imagery (năm ảnh không rõ), tán đã khép trên S2 2026; vùng mắc ca Tuần Giáo theo báo chí"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.46,
+       21.612
+      ],
+      [
+       103.468,
+       21.612
+      ],
+      [
+       103.468,
+       21.62
+      ],
+      [
+       103.46,
+       21.62
+      ],
+      [
+       103.46,
+       21.612
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "class": 3,
+    "set": "B",
+    "id": "T10",
+    "conf": 2,
+    "interp": "Claude 19/12/2026: hàng cây trồng theo đường đồng mức trên ảnh Esri World Imagery (năm ảnh không rõ), tán đã khép trên S2 2026; vùng mắc ca Tuần Giáo theo báo chí"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.46,
+       21.607
+      ],
+      [
+       103.466,
+       21.607
+      ],
+      [
+       103.466,
+       21.612
+      ],
+      [
+       103.46,
+       21.612
+      ],
+      [
+       103.46,
+       21.607
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}
