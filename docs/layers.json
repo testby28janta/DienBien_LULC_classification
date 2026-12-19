@@ -72,8 +72,8 @@
     ]
   },
   {
-    "name": "ban_do_thu_7lop_moi",
-    "url": "tiles/ban_do_thu_7lop_moi/{z}/{x}/{y}.png",
+    "name": "ban_do_mau_B_claude",
+    "url": "tiles/ban_do_mau_B_claude/{z}/{x}/{y}.png",
     "isMap": true,
     "on": false,
     "minz": 8,
