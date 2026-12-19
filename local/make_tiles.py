@@ -70,7 +70,8 @@ def make_byte_raster(src_path: Path, out: Path, bands: list[str] | None, lo: flo
         prof.pop("photometric", None)
         with rasterio.open(out, "w", **prof) as dst:
             for _, win in src.block_windows(1):
-                data = src.read(idx, window=win, masked=True)
+                a = src.read(idx, window=win)
+                data = np.ma.masked_array(a, a == src.nodata if src.nodata is not None else False)  # read(masked=True) chậm ~10 lần
                 valid = ~np.ma.getmaskarray(data).any(axis=0)
                 if classmap:
                     vals = np.where(valid, data[0].filled(0), 0)

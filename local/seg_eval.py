@@ -23,7 +23,7 @@ from rasterio.features import rasterize
 from rasterio.warp import transform_geom
 from rasterio.windows import Window
 
-from obia import SEG_BANDS, scale_for_seg, seg_scaling, segment
+from obia import SEG_BANDS, read_masked, scale_for_seg, seg_scaling, segment
 
 log = logging.getLogger("seg_eval")
 
@@ -103,7 +103,7 @@ def run(stack: Path, train: list[Path], out: Path, obj_ha: list[float], compactn
         while len({r["window"] for r in rows}) < n_windows and tries < 50 * n_windows:
             tries += 1
             win = Window(int(rng.integers(0, src.width - size + 1)), int(rng.integers(0, src.height - size + 1)), size, size)
-            data = src.read(window=win, masked=True)
+            data = read_masked(src, None, win)
             valid = ~np.ma.getmaskarray(data).any(axis=0)
             if valid.mean() < 0.9:                            # bỏ cửa sổ nhiều nodata
                 continue
