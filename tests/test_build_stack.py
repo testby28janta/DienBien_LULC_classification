@@ -10,7 +10,7 @@ from rasterio.transform import from_origin
 from rasterio.warp import transform
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "local"))
-from build_stack import NAMES, NODATA, run  # noqa: E402
+from build_stack import NAMES, DRY_NAMES, NODATA, run  # noqa: E402
 
 X0, Y0, W, H = 500000.0, 2380000.0, 80, 60      # lưới 10 m ở UTM 48N, quanh 105°E 21,5°N
 TR = from_origin(X0, Y0, 10, 10)
@@ -82,4 +82,19 @@ def test_image_first_then_dem_resumes(scene):
     mtimes = [p.stat().st_mtime_ns for p in tiles]
     stats = run(*args, t / "dem.tif", t / "aoi.geojson", out, tile=32)
     assert [p.stat().st_mtime_ns for p in tiles] == mtimes        # ô ảnh đã xong không tính lại
+    assert stats["pixels_all_bands_valid"] == stats["pixels_in_aoi"] > 0
+
+
+def test_dry_season_bands_appended(scene):
+    t = scene
+    g = lambda d: sorted((t / d).glob("*.tif"))  # noqa: E731
+    out = t / "stack3.tif"
+    stats = run(g("s2"), g("asc"), g("desc"), t / "dem.tif", t / "aoi.geojson", out, tile=32,
+                s2_dry=g("s2"), s1_asc_dry=g("asc"))      # cùng cảnh: kênh mùa khô phải bằng kênh gốc
+    with rasterio.open(out) as r:
+        assert list(r.descriptions) == NAMES + DRY_NAMES
+        a = r.read()
+    b = {n: a[i] for i, n in enumerate(NAMES + DRY_NAMES)}
+    for x, y in [("B04_med", "B04_dry"), ("NDVI_med", "NDVI_dry"), ("S2_n", "S2_n_dry"), ("VH_asc_p10", "VH_ascdry_p10")]:
+        assert (b[x] == b[y]).all()
     assert stats["pixels_all_bands_valid"] == stats["pixels_in_aoi"] > 0

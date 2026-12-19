@@ -34,6 +34,9 @@ S1_STATS = ["VV_{d}_med", "VH_{d}_med", "VHVV_{d}_med", "VV_{d}_p10", "VH_{d}_p1
 NAMES = ([f"{b}_med" for b in S2_BANDS] + [f"{i}_med" for i in INDICES] + ["S2_n"]
          + [s.format(d="asc") for s in S1_STATS] + [s.format(d="desc") for s in S1_STATS]
          + ["elev", "slope", "northness", "eastness"])
+# mùa khô (tùy chọn, --s2-dry/--s1-asc-dry): ghép sau 34 kênh trên để chỉ số kênh cũ không đổi
+DRY_NAMES = ([f"{b}_dry" for b in S2_BANDS] + [f"{i}_dry" for i in INDICES] + ["S2_n_dry"]
+             + [s.format(d="ascdry") for s in S1_STATS])
 
 
 def grid(aoi: Path) -> tuple[rasterio.Affine, int, int, list]:
@@ -160,12 +163,21 @@ def dem_block(dem: Path, tr, w, h, win) -> dict:
     return {"elev": z[c], "slope": slope[c], "northness": np.cos(aspect)[c], "eastness": np.sin(aspect)[c]}
 
 
-SCALE = {**{f"{b}_med": 10000 for b in S2_BANDS}, **{f"{i}_med": 10000 for i in INDICES}, "S2_n": 1,
-         **{s.format(d=d): 100 for s in S1_STATS for d in ("asc", "desc")},
+SCALE = {**{f"{b}_{s}": 10000 for b in S2_BANDS + INDICES for s in ("med", "dry")}, "S2_n": 1, "S2_n_dry": 1,
+         **{s.format(d=d): 100 for s in S1_STATS for d in ("asc", "desc", "ascdry")},
          "elev": 1, "slope": 100, "northness": 10000, "eastness": 10000}
 
 
 IMG_NAMES, DEM_NAMES = NAMES[:-4], NAMES[-4:]
+
+
+def s2_feats(med: dict, suf: str) -> dict:
+    """Trung vị các kênh S2 và 5 chỉ số, tên kênh có hậu tố suf (med hoặc dry)."""
+    v = {f"{b}_{suf}": med[b] for b in S2_BANDS}
+    v.update({f"NDVI_{suf}": nd(med["B08"], med["B04"]), f"MNDWI_{suf}": nd(med["B03"], med["B11"]),
+              f"NDBI_{suf}": nd(med["B11"], med["B08"]), f"NDRE_{suf}": nd(med["B08"], med["B05"]),
+              f"BSI_{suf}": nd(med["B11"] + med["B04"], med["B08"] + med["B02"])})
+    return v
 
 
 def _write_tile(path: Path, blk: np.ndarray, names: list[str], win: Window, tr) -> None:
@@ -186,7 +198,8 @@ def _to_int16(v: dict, names: list[str], inside: np.ndarray) -> np.ndarray:
 
 
 def run(s2: list[Path], s1_asc: list[Path], s1_desc: list[Path], dem: Path | None, aoi: Path, out: Path,
-        tile: int = 2048, worker: int = 0, workers: int = 1) -> dict | None:
+        tile: int = 2048, worker: int = 0, workers: int = 1,
+        s2_dry: list[Path] | None = None, s1_asc_dry: list[Path] | None = None) -> dict | None:
     """Tính từng ô vào thư mục <out>_tiles (chạy lại thì bỏ qua ô đã xong), rồi ghép thành tệp chồng 34 kênh.
 
     Phần ảnh (30 kênh) và phần địa hình (4 kênh) là hai tệp riêng mỗi ô, nên có thể chạy phần ảnh trước khi có DEM.
@@ -206,19 +219,23 @@ def run(s2: list[Path], s1_asc: list[Path], s1_desc: list[Path], dem: Path | Non
             wins.append(win)
             if (len(wins) - 1) % workers != worker:          # chia ô cho nhiều tiến trình chạy song song
                 continue
-            fi, fd = work / f"{r0}_{c0}_img.tif", work / f"{r0}_{c0}_dem.tif"
+            fi, fd, fy = (work / f"{r0}_{c0}_{k}.tif" for k in ("img", "dem", "dry"))
             if not fi.exists():
                 med, n = s2_block(s2, tr, w, h, win)
-                v = {**{f"{b}_med": med[b] for b in S2_BANDS}, "S2_n": n}
-                v.update({"NDVI_med": nd(med["B08"], med["B04"]), "MNDWI_med": nd(med["B03"], med["B11"]),
-                          "NDBI_med": nd(med["B11"], med["B08"]), "NDRE_med": nd(med["B08"], med["B05"]),
-                          "BSI_med": nd(med["B11"] + med["B04"], med["B08"] + med["B02"])})
+                v = {**s2_feats(med, "med"), "S2_n": n}
                 v.update(s1_block(s1_asc, tr, w, h, win, "asc"))
                 v.update(s1_block(s1_desc, tr, w, h, win, "desc"))
                 blk = _to_int16(v, IMG_NAMES, inside)
                 blk[IMG_NAMES.index("S2_n")] = np.where(inside, n, NODATA)
                 _write_tile(fi, blk, IMG_NAMES, win, tr)
                 log.info("Ô ảnh %d,%d xong", win.row_off, win.col_off)
+            if s2_dry and not fy.exists():
+                med, n = s2_block(s2_dry, tr, w, h, win)
+                v = {**s2_feats(med, "dry"), "S2_n_dry": n, **s1_block(s1_asc_dry, tr, w, h, win, "ascdry")}
+                blk = _to_int16(v, DRY_NAMES, inside)
+                blk[DRY_NAMES.index("S2_n_dry")] = np.where(inside, n, NODATA)
+                _write_tile(fy, blk, DRY_NAMES, win, tr)
+                log.info("Ô mùa khô %d,%d xong", win.row_off, win.col_off)
             if dem is not None and not fd.exists():
                 _write_tile(fd, _to_int16(dem_block(dem, tr, w, h, win), DEM_NAMES, inside), DEM_NAMES, win, tr)
     if workers > 1:
@@ -227,27 +244,27 @@ def run(s2: list[Path], s1_asc: list[Path], s1_desc: list[Path], dem: Path | Non
     if dem is None:
         log.info("Chưa có DEM: đã xong phần ảnh của %d ô, chạy lại với --dem để ghép", len(wins))
         return None
-    prof = dict(driver="GTiff", width=w, height=h, count=len(NAMES), dtype="int16", crs=CRS, transform=tr,
+    names = NAMES + (DRY_NAMES if s2_dry else [])
+    prof = dict(driver="GTiff", width=w, height=h, count=len(names), dtype="int16", crs=CRS, transform=tr,
                 nodata=NODATA, tiled=True, blockxsize=512, blockysize=512, compress="deflate", predictor=2,
                 BIGTIFF="IF_SAFER")
     n_valid = n_aoi = n_no_s2 = 0
     with rasterio.open(out, "w", **prof) as dst:
-        for i, name in enumerate(NAMES, 1):
+        for i, name in enumerate(names, 1):
             dst.set_band_description(i, name)
         for win in wins:
-            with rasterio.open(work / f"{win.row_off}_{win.col_off}_img.tif") as a, \
-                    rasterio.open(work / f"{win.row_off}_{win.col_off}_dem.tif") as d:
-                blk = np.concatenate([a.read(), d.read()])
+            parts = ("img", "dem", "dry") if s2_dry else ("img", "dem")
+            blk = np.concatenate([rasterio.open(work / f"{win.row_off}_{win.col_off}_{k}.tif").read() for k in parts])
             dst.write(blk, window=win)
             inside = blk[NAMES.index("S2_n")] != NODATA
             n_aoi += int(inside.sum())
             n_valid += int((inside & (blk != NODATA).all(0)).sum())
             n_no_s2 += int((inside & (blk[NAMES.index("S2_n")] == 0)).sum())
     stats = {"pixels_in_aoi": n_aoi, "pixels_all_bands_valid": n_valid, "pixels_without_s2": n_no_s2,
-             "bands": NAMES, "s2_offset": S2_OFFSET, "scl_masked": list(SCL_BAD)}
+             "bands": names, "s2_offset": S2_OFFSET, "scl_masked": list(SCL_BAD)}
     out.with_suffix(".json").write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
     if n_aoi and n_valid / n_aoi < 0.9:
-        log.warning("Chỉ %.1f%% điểm ảnh trong tỉnh đủ 34 kênh; xem pixels_without_s2", 100 * n_valid / n_aoi)
+        log.warning("Chỉ %.1f%% điểm ảnh trong tỉnh đủ %d kênh; xem pixels_without_s2", 100 * n_valid / n_aoi, len(names))
     return stats
 
 
@@ -259,14 +276,19 @@ def main() -> None:
     ap.add_argument("--dem", type=Path, help="DEM ALOS AW3D30 (tệp hoặc VRT ghép 6 ô); bỏ trống thì chỉ tính phần ảnh")
     ap.add_argument("--aoi", type=Path, required=True, help="ranh_tinh_dienbien_2025.geojson")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--s2-dry", type=Path, help="thư mục S2 L2A mùa khô (vd tháng 1-4); thêm 16 kênh *_dry")
+    ap.add_argument("--s1-asc-dry", type=Path, help="thư mục S1 RTC hướng lên mùa khô; thêm 7 kênh *_ascdry_*")
     ap.add_argument("--tile", type=int, default=2048)
     ap.add_argument("--worker", type=int, default=0)
     ap.add_argument("--workers", type=int, default=1)
     a = ap.parse_args()
+    if bool(a.s2_dry) != bool(a.s1_asc_dry):
+        ap.error("--s2-dry và --s1-asc-dry phải đi cùng nhau")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     tif = lambda d: sorted(d.glob("*.tif"))  # noqa: E731
     s1_desc = [p for p in tif(a.s1_desc) if "_asc_" not in p.name]   # thư mục sentinel_1/ của bộ clean chỉ có hướng xuống
-    stats = run(tif(a.s2), tif(a.s1_asc), s1_desc, a.dem, a.aoi, a.out, a.tile, a.worker, a.workers)
+    stats = run(tif(a.s2), tif(a.s1_asc), s1_desc, a.dem, a.aoi, a.out, a.tile, a.worker, a.workers,
+                tif(a.s2_dry) if a.s2_dry else None, tif(a.s1_asc_dry) if a.s1_asc_dry else None)
     if stats:
         print(json.dumps({k: v for k, v in stats.items() if k != "bands"}, ensure_ascii=False))
 

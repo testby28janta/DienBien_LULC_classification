@@ -67,6 +67,7 @@ Tệp do bước 2 tạo phải có đúng tên kênh (ghi trong mô tả kênh 
 | S1 hướng lên (asc) | `VV_asc_med VH_asc_med VHVV_asc_med VV_asc_p10 VH_asc_p10 VV_asc_p90 VH_asc_p90` | dB × 100 |
 | S1 hướng xuống (desc) | `VV_desc_med VH_desc_med VHVV_desc_med VV_desc_p10 VH_desc_p10 VV_desc_p90 VH_desc_p90` | dB × 100 |
 | Địa hình | `elev slope northness eastness` | m; độ × 100; × 10000 |
+| Mùa khô (tùy chọn, `--s2-dry --s1-asc-dry`; ghép sau 34 kênh trên) | `B02_dry … B12_dry`, `NDVI_dry MNDWI_dry NDBI_dry NDRE_dry BSI_dry`, `S2_n_dry`, `VV_ascdry_med … VH_ascdry_p90` | như kênh `_med` và `_asc_` tương ứng |
 
 Tổng 34 kênh. Kênh phân đoạn (`SEG_BANDS` trong `obia.py`): `B04_med B08_med B11_med NDVI_med VV_asc_med VH_asc_med`.
 
