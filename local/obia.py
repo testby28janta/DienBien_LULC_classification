@@ -166,13 +166,16 @@ def write_sample_c(map_path: Path, csv_path: Path, seed: int) -> None:
     rng = np.random.default_rng(seed + 1)
     with rasterio.open(map_path) as r:
         m = r.read(1).ravel()
-        rows = ["id,lon,lat,map_class"]
+        pts = []
         for c, n in C_POINTS.items():
             idx = np.flatnonzero(m == c)
             pick = rng.choice(idx, min(n, len(idx)), replace=False)
             xs, ys = rasterio.transform.xy(r.transform, pick // r.width, pick % r.width)
             lon, lat = rasterio.warp.transform(r.crs, "EPSG:4326", xs, ys)
-            rows += [f"C{c}_{i},{a:.7f},{b:.7f},{c}" for i, (a, b) in enumerate(zip(lon, lat))]
+            pts += [(a, b, c) for a, b in zip(lon, lat)]
+    # trộn thứ tự, mã điểm trung tính: người gán mù không đoán được lớp bản đồ từ thứ tự hay tên điểm
+    order = rng.permutation(len(pts))
+    rows = ["id,lon,lat,map_class"] + [f"C{k + 1:03d},{pts[i][0]:.7f},{pts[i][1]:.7f},{pts[i][2]}" for k, i in enumerate(order)]
     csv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
