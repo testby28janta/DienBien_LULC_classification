@@ -26,7 +26,7 @@ log = logging.getLogger("auto_label")
 NEED = ["NDVI_med", "NDVI_dry", "BSI_med", "BSI_dry", "VV_asc_med", "VV_ascdry_med", "slope"]
 # ngưỡng trên giá trị đã nhân hệ số của hợp đồng kênh (chỉ số × 10000, dB × 100, độ × 100)
 T = {"imp_ndvi": 3500, "imp_vv": -700, "imp_slope": 1500, "water_vv": -1600, "water_ndvi": 1500,
-     "bare_ndvi": 2500, "bare_bsi": 500}
+     "bare_ndvi": 2500, "bare_bsi": 500, "bare_vv": -1400}
 CTX_CELL, CTX_CELLS = 10, 7          # bề mặt cứng quanh đối tượng: lưới 100 m, cửa sổ 7 × 7 ô (~700 m)
 MAX_PER_CLASS, BLOCK_M = 400, 5000
 MAX_PER_BLOCK = {1: 4, 6: 3, 7: 5}
@@ -39,7 +39,8 @@ def pixel_flags(b: dict) -> dict:
     water = ((b["VV_asc_med"] < T["water_vv"]) & (b["VV_ascdry_med"] < T["water_vv"])
              & (b["NDVI_med"] < T["water_ndvi"]) & (b["NDVI_dry"] < T["water_ndvi"]))
     bare = ((b["NDVI_med"] < T["bare_ndvi"]) & (b["NDVI_dry"] < T["bare_ndvi"]) & (b["BSI_med"] > T["bare_bsi"])
-            & (b["BSI_dry"] > T["bare_bsi"]) & ~imp & ~water)
+            & (b["BSI_dry"] > T["bare_bsi"]) & ~imp & ~water
+            & (b["VV_asc_med"] > T["bare_vv"]) & (b["VV_ascdry_med"] > T["bare_vv"]))   # sông đục mùa mưa: S1 tối, không phải đất trống
     return {"imp": imp, "water": water, "bare": bare}
 
 
