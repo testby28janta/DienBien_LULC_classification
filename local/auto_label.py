@@ -77,7 +77,7 @@ def run(stack: Path, segments: Path, labels_a: Path | None, out: Path, seed: int
                 ids = seg[ok]
                 w = {**{k: v[ok] for k, v in fl.items()}, "n": np.ones(len(ids)), "row": rr + r0, "col": cc + c0}
                 if lab is not None:
-                    w["agri"] = lab.read(1, window=win)[ok] == 3
+                    w["agri"] = lab.read(1, window=win)[ok] == 2      # lớp 2 Agriculture của lop_goi_y
                 for k, v in w.items():
                     acc[k] += np.bincount(ids, v.astype(np.float64), minlength=n_obj)
                 cell = (rr + r0) // CTX_CELL * cw + (cc + c0) // CTX_CELL
