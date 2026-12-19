@@ -38,9 +38,6 @@ PALETTE = {1: "#c0262d", 2: "#f2e266", 3: "#e08a1e", 4: "#2e7d32", 5: "#a3cf6e",
 FOREST_GROUPS = {4: (1, 39), 8: (40, 52), 9: (53, 64), 10: (65, 76)}   # khoảng mã loại rừng (TT 33/2018)
 K = 16                                                                  # số ô đếm mỗi đối tượng (lớp 0..15)
 STRIP = 1024
-PRIOR_POWERS = (0.0, 0.25, 0.5, 0.75, 1.0)
-
-
 def forest_subclass(maldlr: np.ndarray) -> np.ndarray:
     """Mã loại rừng -> lớp rừng con (4, 8, 9, 10); mã ngoài rừng -> 0."""
     out = np.zeros(maldlr.shape, np.int64)
@@ -135,26 +132,9 @@ def run(run_dir: Path, train: list[Path], labels_a: Path | None, maldlr: Path | 
     a_dropped = {int(c): int((y[tr][drop] == c).sum()) for c in CLASSES}
     tr = tr[~drop]
     model = rf().fit(X[tr], y[tr])
-    # Huấn luyện cân bằng lớp coi các lớp rừng con như nhau về tần suất, trong khi rừng núi đá, tre nứa, rừng trồng
-    # hiếm hơn nhiều so với rừng tự nhiên núi đất. Nhân xác suất các lớp rừng con với (tỷ lệ gốc / tỷ lệ huấn luyện)^k
-    # (Saerens et al. 2002, có làm mềm vì xác suất RF chưa hiệu chỉnh); k chọn trong PRIOR_POWERS sao cho tỷ lệ
-    # diện tích các lớp rừng con trên bản đồ gần nhất với tỷ lệ của nhãn lô (gợi ý, không phải ảnh).
-    fc = [i for i, c in enumerate(model.classes_) if c in FOREST_GROUPS]
-    cnt = np.array([(y == model.classes_[i]).sum() for i in fc], float)
-    area_px = X[:, feat_names.index("area_px")]
-    proba = np.concatenate([model.predict_proba(X[i:i + 200000]).astype(np.float32) for i in range(0, n, 200000)])
-    best, trials = None, {}
-    for k in PRIOR_POWERS:
-        prior = np.ones(len(model.classes_))
-        prior[fc] = (cnt / cnt.mean()) ** k
-        p = model.classes_[(proba * prior).argmax(1)]
-        a = np.array([area_px[p == model.classes_[i]].sum() for i in fc])
-        gap = float(np.abs(a / max(a.sum(), 1) - cnt / cnt.sum()).sum())
-        trials[k] = {"gap": round(gap, 4), "area_ha": dict(zip(map(int, model.classes_[fc]), (a * px_area_ha).round(0).tolist()))}
-        if best is None or gap < best[0]:
-            best = (gap, k, p, prior)
-    _, k_best, p, prior = best
-    del proba
+    # Không hiệu chỉnh tỷ lệ lớp: thử EM của Saerens et al. (2002) với xác suất RF làm mất gần hết lớp hiếm
+    # (đô thị 4.510 -> 1.355 ha, đất khác 1.348 -> 7 ha ở k = 0,5; runs/2026-12-19_cay_cn_loai_rung/).
+    p = np.concatenate([model.predict(X[i:i + 200000]) for i in range(0, n, 200000)])
     pred = np.zeros(n + 1, np.uint8)
     pred[1:] = p
     p_te = pred[1 + te]
@@ -166,7 +146,7 @@ def run(run_dir: Path, train: list[Path], labels_a: Path | None, maldlr: Path | 
                "test_macro_f1": float(f1_score(y[te], p_te, average="macro")),
                "test_f1_by_class": dict(zip(map(int, CLASSES), f1_score(y[te], p_te, labels=CLASSES, average=None, zero_division=0).round(3).tolist())),
                "test_confusion": confusion_matrix(y[te], p_te, labels=CLASSES).tolist(),
-               "a_labels_dropped_by_class": a_dropped, "forest_prior_power": k_best, "forest_prior": dict(zip(map(int, model.classes_), prior.round(3).tolist())), "forest_prior_trials": trials, "extra_features": extra_names,
+               "a_labels_dropped_by_class": a_dropped, "extra_features": extra_names,
                "importance_top20": sorted(zip(feat_names, model.feature_importances_.round(4).tolist()), key=lambda t: -t[1])[:20],
                "map_area_ha_by_class": {int(c): round(float(area[c]), 2) for c in CLASSES},
                "note": "Chỉ số kiểm định là mức khớp với nhãn lô và mẫu B, chưa phải độ chính xác bản đồ."}

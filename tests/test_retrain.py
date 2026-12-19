@@ -37,3 +37,4 @@ def test_object_tables(tmp_path):
     assert ca[1, 4] == 4 and ca[2, 2] == 3
     assert cf[1, 8] == 3 and cf[1, 4] == 1 and cf[2, 1:].sum() == 0
     assert means[:, 0].tolist() == [25.0, 40.0] and len(names) == 1
+
