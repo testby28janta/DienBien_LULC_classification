@@ -31,3 +31,4 @@ def test_paging_resume_and_merge(tmp_path, monkeypatch):
 
 def test_lop_goi_y():
     assert [t.lop_goi_y(m) for m in (1, 64, 65, 76, 77, 83, 86, 87, 92, 93, 97, 98, None)] == [4, 4, 4, 4, 0, 5, 5, 5, 5, 2, 6, 0, 0]
+    assert t.lop_goi_y(65, "C.su") == 3 and t.lop_goi_y(65, "Keo") == 4

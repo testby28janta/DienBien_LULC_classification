@@ -45,3 +45,16 @@ def test_class_absent_from_map_still_gets_omitted_area():
 def test_stratum_with_one_sample_raises():
     with pytest.raises(ValueError):
         olofsson(np.array([1, 1, 2]), np.array([1, 1, 2]), {1: 50.0, 2: 50.0})
+
+
+def test_stehman_equals_olofsson_when_map_unchanged():
+    # bản đồ mới trùng bản đồ cũ thì Stehman phải cho cùng OA, UA, PA, diện tích như Olofsson
+    from olofsson import olofsson, stehman
+    rng = np.random.default_rng(0)
+    area = {1: 200.0, 2: 700.0, 3: 100.0}
+    m = np.repeat([1, 2, 3], [30, 40, 30])
+    r = np.where(rng.random(100) < 0.8, m, rng.integers(1, 4, 100))
+    t1, oa1, _ = olofsson(m, r, area)
+    t2, oa2, _ = stehman(m, m, r, area, [1, 2, 3])
+    assert abs(oa1 - oa2) < 1e-9
+    assert np.allclose(t1.UA, t2.UA) and np.allclose(t1.PA, t2.PA) and np.allclose(t1.adj_area_ha, t2.ref_area_ha)

@@ -62,6 +62,52 @@ def olofsson(map_cls: np.ndarray, ref_cls: np.ndarray, area_ha: dict[int, float]
     return table, float(oa), float(Z95 * se_oa)
 
 
+def stehman(strata: np.ndarray, map_cls: np.ndarray, ref_cls: np.ndarray, stratum_area: dict[int, float],
+            classes: list[int]) -> tuple[pd.DataFrame, float, float]:
+    """Độ chính xác và diện tích của một bản đồ MỚI bằng mẫu đã rút phân tầng theo bản đồ CŨ (Stehman 2014).
+
+    Args:
+        strata: Tầng (lớp bản đồ cũ) của từng mẫu.
+        map_cls: Lớp bản đồ mới tại từng mẫu.
+        ref_cls: Nhãn tham chiếu.
+        stratum_area: Diện tích (ha) mỗi tầng trên bản đồ cũ.
+        classes: Các lớp cần báo cáo.
+
+    Returns:
+        Bảng UA, PA, diện tích tham chiếu ước lượng (kèm nửa khoảng CI 95%), OA và CI 95% của OA.
+        Công thức: ước lượng tỷ số theo tầng, phương sai theo Stehman (2014) RSE 35(13), pt. 25-28 (bỏ hệ số
+        hiệu chỉnh tổng thể hữu hạn vì số điểm ảnh rất lớn).
+    """
+    hs = sorted(stratum_area)
+    N = np.array([stratum_area[h] for h in hs], float)
+    idx = [strata == h for h in hs]
+    if min(m.sum() for m in idx) < 2:
+        raise ValueError("Mỗi tầng cần ít nhất 2 mẫu")
+
+    def total(v):                                  # ước lượng tổng (ha) và các thành phần theo tầng
+        return sum(Nh * v[m].mean() for Nh, m in zip(N, idx))
+
+    def var_ratio(y, x, r, xt):
+        return sum(Nh ** 2 * (np.var(y[m], ddof=1) + r ** 2 * np.var(x[m], ddof=1)
+                              - 2 * r * np.cov(y[m], x[m])[0, 1]) / m.sum() for Nh, m in zip(N, idx)) / xt ** 2
+
+    def var_total(y):
+        return sum(Nh ** 2 * np.var(y[m], ddof=1) / m.sum() for Nh, m in zip(N, idx))
+
+    rows = []
+    for k in classes:
+        yk = ((map_cls == k) & (ref_cls == k)).astype(float)
+        mk, rk = (map_cls == k).astype(float), (ref_cls == k).astype(float)
+        xu, xp = total(mk), total(rk)
+        ua = total(yk) / xu if xu > 0 else np.nan
+        pa = total(yk) / xp if xp > 0 else np.nan
+        rows.append({"class": k, "ref_area_ha": xp, "ref_area_ci95": Z95 * np.sqrt(var_total(rk)),
+                     "UA": ua, "UA_ci95": Z95 * np.sqrt(var_ratio(yk, mk, ua, xu)) if xu > 0 else np.nan,
+                     "PA": pa, "PA_ci95": Z95 * np.sqrt(var_ratio(yk, rk, pa, xp)) if xp > 0 else np.nan})
+    ok = (map_cls == ref_cls).astype(float)
+    return pd.DataFrame(rows), float(total(ok) / N.sum()), float(Z95 * np.sqrt(var_total(ok)) / N.sum())
+
+
 if __name__ == "__main__":
     samples = pd.read_csv(sys.argv[1]).dropna(subset=["map_class", "ref_class"])
     areas = pd.read_csv(sys.argv[2])

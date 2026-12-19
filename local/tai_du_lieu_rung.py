@@ -32,9 +32,12 @@ UA = "DienBien_LULC_classification (nghien cuu; github.com/testby28janta/DienBie
 #  1-64 rừng tự nhiên, 65-76 rừng trồng: 4 Forest
 #  83-86 đất trống có cây gỗ tái sinh (DT2), 87-92 không có cây gỗ tái sinh (DT1: cỏ, lau lách, cây bụi): 5 Shrub-grass
 #  93-96 đất có cây nông nghiệp: 2 Agriculture (có thể lẫn cây công nghiệp; bộ lọc nhãn theo ảnh loại bớt); 97 mặt nước: 6 Water
-#  77-82 đã trồng chưa thành rừng, 98 khác: 0 (mơ hồ). Lớp 1, 3, 7 không có nhãn gợi ý.
-def lop_goi_y(maldlr: int | None) -> int:
-    """Lớp 1..7 của đề tài suy từ maldlr, hoặc 0 nếu không đủ rõ để làm nhãn."""
+#  77-82 đã trồng chưa thành rừng, 98 khác: 0 (mơ hồ). Lớp 1, 7 không có nhãn gợi ý.
+#  Lô có loài cây trồng sldlr = "C.su" (cao su, mã RTG/DTR) -> 3 Industrial crops, vì cao su là cây công nghiệp.
+def lop_goi_y(maldlr: int | None, sldlr: str | None = None) -> int:
+    """Lớp 1..7 của đề tài suy từ maldlr (và loài cây trồng sldlr), hoặc 0 nếu không đủ rõ để làm nhãn."""
+    if sldlr == "C.su":
+        return 3
     if maldlr is None:
         return 0
     m = int(maldlr)
@@ -106,7 +109,7 @@ def tai_lo_rung(out: Path, delay: float, id_from: int = 1, id_to: int | None = N
                 if pid in seen:
                     continue
                 seen.add(pid)
-                ft["properties"]["lop_goi_y"] = lop_goi_y(ft["properties"].get("maldlr"))
+                ft["properties"]["lop_goi_y"] = lop_goi_y(ft["properties"].get("maldlr"), ft["properties"].get("sldlr"))
                 w.write(json.dumps(ft, ensure_ascii=False) + "\n")
                 rows += 1
     log.info("Gộp %d lô vào %s (máy chủ báo %d)", rows, merged.name, total)
@@ -137,7 +140,7 @@ def nhan_raster(lo: Path, luoi: Path, out: Path) -> dict:
         for line in f:
             if line.strip():
                 ft = json.loads(line)
-                c = lop_goi_y(ft["properties"].get("maldlr"))
+                c = lop_goi_y(ft["properties"].get("maldlr"), ft["properties"].get("sldlr"))
                 if not ft.get("geometry"):
                     no_geom += 1
                 elif c:
