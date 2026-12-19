@@ -1,6 +1,6 @@
 # Bản đồ lớp phủ sử dụng đất tỉnh Điện Biên năm 2026
 
-Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng bay) của bộ ảnh Kaggle KVNC, phân loại có giám sát dựa trên đối tượng địa lý (GEOBIA: phân đoạn SLIC có tối ưu tham số, đặc trưng đối tượng hai cấp, Random Forest trên đối tượng, đặc trưng ngữ cảnh lấy từ ảnh); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014). Nguồn bổ trợ chỉ dùng dữ liệu Việt Nam (lô rừng 2024 gồm loài cây trồng, ranh 45 xã, phường); không dùng sản phẩm phân loại toàn cầu. Ảnh nền Esri chỉ để nhìn khi gán mẫu. Đây là bản đồ lớp phủ, không quy đổi sang mã loại đất pháp lý.
+Bản đồ 7 lớp, 10 m (bản cuối v5, 20/12/2026: OA 0,660 ± 0,038 trên mẫu tham khảo do Claude gán), từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng bay) của bộ ảnh Kaggle KVNC, phân loại có giám sát dựa trên đối tượng địa lý (GEOBIA: phân đoạn SLIC có tối ưu tham số, đặc trưng đối tượng hai cấp, Random Forest trên đối tượng, đặc trưng ngữ cảnh lấy từ ảnh); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014). Nguồn bổ trợ chỉ dùng dữ liệu Việt Nam (lô rừng 2024 gồm loài cây trồng, ranh 45 xã, phường); không dùng sản phẩm phân loại toàn cầu. Ảnh nền Esri chỉ để nhìn khi gán mẫu. Đây là bản đồ lớp phủ, không quy đổi sang mã loại đất pháp lý.
 
 **Công cụ chọn mẫu trên web:** https://testby28janta.github.io/DienBien_LULC_classification/
 
@@ -34,7 +34,7 @@ Bộ lớp chốt ngày 19/12/2026 thay bộ cũ (High/Low density buildup, Urba
 | 5 | Độ chính xác, diện tích hiệu chỉnh (UA, PA, OA, diện tích, CI 95%) | `python/olofsson.py`, `tests/` | Xong, có kiểm thử. Đánh giá tham khảo 19/12/2026, mẫu do Claude gán mù: bản đồ thử OA 0,634 ± 0,038 (n=530, `runs/2026-12-19_danh_gia_C_claude/`); bản đồ cuối (nhãn lô lọc theo ảnh mùa khô 2026, `local/loc_nhan_a.py`) OA 0,664 ± 0,036 (n=840, `runs/2026-12-19_danh_gia_C2/`); sau 4b (v4, ước lượng Stehman 2014 vì mẫu rút theo bản đồ cũ): 0,660 ± 0,038, mẫu C2 chưa có nhãn lớp 3 (`runs/2026-12-19_ra_soat/`). Cần người gán độc lập và thực địa cho số liệu chính thức |
 | 6 | Thống kê 7 lớp theo 45 xã, phường | | Chưa làm |
 | 7 | Biên tập bản đồ VN-2000 (EPSG:9205) | | Chưa làm |
-| 8 | Lấp 6% diện tích không có lớp (mây mùa mưa): phân đoạn và phân loại riêng bằng ảnh mùa khô và S1 | | Chưa làm |
+| 8 | Lấp 6% diện tích không có lớp (mây mùa mưa): phân đoạn và phân loại riêng bằng ảnh mùa khô và S1 | `local/lap_vung_may.py` | Đã chạy 20/12/2026: lấp 57.400 ha, mô hình kênh mùa khô macro-F1 0,838; còn 230 ha không có lớp. Bản đồ cuối v5 (`runs/2026-12-19_ra_soat/`) |
 
 ## Dữ liệu nào được lên GitHub
 
@@ -76,7 +76,7 @@ Tệp do bước 2 tạo phải có đúng tên kênh (ghi trong mô tả kênh 
 
 Tổng 34 kênh. Kênh phân đoạn (`SEG_BANDS` trong `obia.py`): `B04_med B08_med B11_med NDVI_med VV_asc_med VH_asc_med`.
 
-Giới hạn thời gian: S2 mùa mưa chỉ có 22/9 đến 28/11/2026; khoảng 57.600 ha (6% tỉnh) không có quan sát S2 hợp lệ nào trong khoảng này (mây), nên không được phân đoạn và không có lớp trên bản đồ. Mùa khô chỉ có 3 ngày S2 (12/1, 26/3, 12/4/2026), có mù khói đốt nương. Bộ ảnh ghi giấy phép CC0 trên Kaggle; ghi nguồn gốc dữ liệu Copernicus.
+Giới hạn thời gian: S2 mùa mưa chỉ có 22/9 đến 28/11/2026; khoảng 57.600 ha (6% tỉnh) không có quan sát S2 hợp lệ nào trong khoảng này (mây), nên được phân loại riêng bằng ảnh mùa khô và S1 (`local/lap_vung_may.py`). Mùa khô chỉ có 3 ngày S2 (12/1, 26/3, 12/4/2026), có mù khói đốt nương. Bộ ảnh ghi giấy phép CC0 trên Kaggle; ghi nguồn gốc dữ liệu Copernicus.
 
 ## Cách dùng
 
@@ -119,6 +119,10 @@ Giới hạn thời gian: S2 mùa mưa chỉ có 22/9 đến 28/11/2026; khoản
    python local/retrain.py --run runs/2027-01_obia_05ha --train data/samples/mau_B_claude_2026-12-19.geojson data/samples/mau_B_cay_cn_2026-12-19.geojson data/samples/mau_B_sua_lop3_2026-12-19.geojson --labels-a D:/dienbien/nhan_rung_2024_loc.tif --extra D:/dienbien/s1_vh_mua_kho.tif --out runs/2027-01_v4
    ```
    Lô cao su (`sldlr` = C.su) mang lớp 3 trong `nhan_rung_2024.tif` khi tải lô bằng `tai_du_lieu_rung.py` (đủ trường).
+   Lấp vùng mây mùa mưa (bản đồ cuối v5):
+   ```
+   python local/lap_vung_may.py --stack D:/dienbien/dienbien_features_2026_2mua.tif --run runs/2027-01_v4 --aoi docs/data/ranh_tinh.geojson --out runs/2027-01_v5
+   ```
 7. Đánh giá: nhập `mau_C_phan_tang.csv` (rút ngẫu nhiên phân tầng trên bản đồ OBIA) vào công cụ web (tập C), gán nhãn mù, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv`. Bản đồ sau đó đổi (vd v4) mà vẫn dùng mẫu cũ thì dùng `stehman()` trong cùng tệp (xem `runs/2026-12-19_ra_soat/danh_gia_v4.py`).
 8. Kiểm thử: `pip install -r requirements.txt` rồi `python -m pytest -q`.
 

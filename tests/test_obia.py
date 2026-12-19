@@ -149,3 +149,11 @@ def test_excluded_band_gap_does_not_drop_pixels(tmp_path):
             obj_ha=0.4, tile=128, trees=50, exclude=("slope",))
     check_map(tmp_path / "out", t)
     assert m["params"]["excluded_bands"] == ["slope"]
+
+
+def test_gap_bands_drop_wet_s2_and_desc():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "local"))
+    from lap_vung_may import gap_bands
+    names = ["B04_med", "NDVI_med", "S2_n", "VV_asc_med", "VHVV_asc_med", "VV_desc_med", "elev", "B04_dry", "NDVI_dry",
+             "S2_n_dry", "VV_ascdry_med"]
+    assert gap_bands(names) == ["VV_asc_med", "VHVV_asc_med", "elev", "B04_dry", "NDVI_dry", "S2_n_dry", "VV_ascdry_med"]
