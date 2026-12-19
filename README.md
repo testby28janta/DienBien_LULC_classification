@@ -8,15 +8,17 @@ Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng 
 
 | Mã | Lớp | Định nghĩa dùng khi gán mẫu | Nhãn từ lô rừng 2024 |
 | --- | --- | --- | --- |
-| 1 | High density buildup | Mái nhà, đường, sân cứng chiếm từ 60% đối tượng trở lên | Không |
-| 2 | Low density buildup | Bề mặt xây dựng 20 đến 60%, xen vườn, cây; gồm các bản | Không |
-| 3 | Agriculture | Lúa, màu, nương đang canh tác, cây lâu năm (cà phê, mắc ca, cây ăn quả) | maldlr 93 đến 96 |
-| 4 | Forest-shrub | Rừng tự nhiên, rừng trồng, cây bụi, cỏ, đất có cây gỗ tái sinh | maldlr 1 đến 76, 83 đến 86 |
-| 5 | Water surface | Sông, suối, hồ, hồ thủy điện, ao | maldlr 97 |
-| 6 | Urban green space | Cây xanh, thảm cỏ, công viên xen trong khu xây dựng | Không |
-| 7 | Other land | Đất trống, đá lộ, bãi cát, đất san lấp, mỏ | Không có nhãn gợi ý (DT1, maldlr 87–92, bỏ 19/12/2026 vì trên ảnh là cỏ, bụi và lẫn với nương); chỉ từ mẫu B |
+| 1 | Built-up | Đô thị, thị trấn và bản tập trung: mái, đường, sân cứng từ khoảng 20% đối tượng trở lên | Không; ứng viên tự động từ ảnh (`auto_label.py`) |
+| 2 | Agriculture | Cây hằng năm: lúa nước, nương, màu; vườn cây lâu năm mới trồng chưa khép tán | maldlr 93 đến 96 |
+| 3 | Industrial crops | Cây công nghiệp lâu năm: cà phê, mắc ca, cao su, chè; gộp vườn cây ăn quả tập trung (cùng phổ); đã khép tán hoặc thấy rõ hàng | Không; vẽ tay |
+| 4 | Forest | Rừng tự nhiên, rừng trồng đã thành rừng | maldlr 1 đến 76 |
+| 5 | Shrub-grass | Cây bụi, cỏ, lau lách, cây gỗ tái sinh, nương bỏ hóa | maldlr 83 đến 92 (DT2, DT1) |
+| 6 | Water | Sông, suối, hồ, hồ thủy điện, ao | maldlr 97; ứng viên tự động |
+| 7 | Other land | Đất trống, đá lộ, bãi cát, đất san lấp, mỏ, công trường | Không; ứng viên tự động |
 
-**Mọi lớp do mô hình phân từ dữ liệu ảnh** (S2, S1, DEM ALOS). Dữ liệu ngoài ảnh chỉ để dựa vào: lô rừng (lớp `F4_DBR_2024`, hiện trạng cuối 2024) là nhãn gợi ý cho huấn luyện: mẫu B ưu tiên khi trái nhau, đối tượng lẫn lớp bị bỏ, và nhãn lô bị bỏ nếu mô hình kiểm định chéo theo khối không thấy nó trên ảnh 2026 (xác suất ngoài fold dưới 0,3, `A_MIN_AGREE`); ranh 3 phường chỉ để đối chiếu (`obia.py --phuong` báo diện tích Urban green space ngoài phường để xem lại, không đổi lớp); số liệu thống kê chỉ để so sánh. Để mô hình tách cây xanh đô thị với rừng, mỗi đối tượng có thêm trung bình 6 kênh phân đoạn trong vùng 600 m × 600 m quanh nó (đặc trưng ngữ cảnh lấy từ ảnh).
+Bộ lớp chốt ngày 19/12/2026 thay bộ cũ (High/Low density buildup, Urban green space, Forest-shrub): ở 10 m, hai mức mật độ xây dựng và cây xanh đô thị không tách được bằng phổ; cỏ, cây bụi tách khỏi rừng để dùng được nhãn lô DT1, DT2; cây công nghiệp là vùng chuyên canh lớn của tỉnh (cà phê, mắc ca, cao su).
+
+**Mọi lớp do mô hình phân từ dữ liệu ảnh** (S2, S1, DEM ALOS). Dữ liệu ngoài ảnh chỉ để dựa vào: lô rừng (lớp `F4_DBR_2024`, hiện trạng cuối 2024) là nhãn gợi ý cho huấn luyện: mẫu B ưu tiên khi trái nhau, đối tượng lẫn lớp bị bỏ, và nhãn lô bị bỏ nếu mô hình kiểm định chéo theo khối không thấy nó trên ảnh 2026 (xác suất ngoài fold dưới 0,3, `A_MIN_AGREE`); số liệu thống kê chỉ để so sánh. Mỗi đối tượng có thêm trung bình 6 kênh phân đoạn trong vùng 600 m × 600 m quanh nó (đặc trưng ngữ cảnh lấy từ ảnh).
 
 ## Quy trình và trạng thái
 
@@ -24,10 +26,10 @@ Bản đồ 7 lớp, 10 m, từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng 
 | --- | --- | --- | --- |
 | 1 | Ranh 45 xã, phường và lô rừng 2024 từ tnr.vnforest.gov.vn | `local/tai_du_lieu_rung.py`, `data/DATA_SOURCES.md` | Script có kiểm thử; lô rừng đã tải trong trình duyệt, chưa xuất tệp |
 | 2 | Tổ hợp đặc trưng 2026 trên máy từ ảnh Kaggle (S2 L2A, S1 RTC hai hướng, DEM) | `local/build_stack.py` | Đã chạy 18/12/2026 trên máy cloud: 14.908 × 18.558 điểm ảnh; 70,8% điểm ảnh trong tỉnh đủ 34 kênh (S2 phủ ~97%, S1 đi xuống chỉ ~78%: `obia.py --exclude-bands _desc_`) |
-| 3 | Nhãn lô rừng 2024 (Forest-shrub, Agriculture, Water surface), mẫu B (công cụ web, mọi lớp), mẫu C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
+| 3 | Nhãn lô rừng 2024 (Agriculture, Forest, Shrub-grass, Water), mẫu B (công cụ web, mọi lớp), mẫu C (đánh giá mù) | `docs/index.html`, `data/samples/` | Công cụ web xong |
 | 4a | Chọn tham số phân đoạn: Johnson & Xie (không tham chiếu), Clinton (theo đa giác mẫu B) | `local/seg_eval.py` | Đã chạy (chưa có mẫu B): GS nhỏ nhất ở 1 ha, compactness 0,5 |
 | 3b | Mẫu B ứng viên tự động từ ảnh hai mùa cho lớp 1, 2, 5, 6, 7 (quy tắc NDVI, BSI, S1 VV, độ dốc; tỷ lệ bề mặt cứng theo đối tượng; bề mặt cứng quanh đối tượng trong ~700 m). Người giải đoán duyệt trên web, xóa ứng viên sai trước khi huấn luyện; không dùng làm mẫu C | `local/auto_label.py`, `data/samples/mau_B_auto.geojson` | Đã chạy 19/12/2026: 627 ứng viên (195, 153, 114, 34, 131); xem mẫu ngẫu nhiên thấy hợp lý, chưa duyệt từng mẫu |
-| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km, đặc trưng ngữ cảnh từ ảnh | `local/obia.py` (chính); `gee/` (đường cơ sở theo điểm ảnh) | Đã chạy thử chỉ với nhãn lô rừng (873.059 đối tượng). Sau khi bỏ DT1 và thêm mùa khô (19/12/2026): ở khối kiểm tra, F1 Agriculture 0,855 → 0,881, Forest-shrub 0,863 → 0,887 (cùng nhãn, cùng phân đoạn). Mới có 2 lớp: cần mẫu B |
+| 4 | GEOBIA: phân đoạn, đặc trưng đối tượng (mean, std, hình dạng, trung bình cấp cha), Random Forest, kiểm định chéo theo khối 5 km, đặc trưng ngữ cảnh từ ảnh | `local/obia.py` (chính); `gee/` (đường cơ sở theo điểm ảnh) | Đã chạy thử trên tệp chồng hai mùa (873.059 đối tượng). Thêm mùa khô tăng F1 ở khối kiểm tra khoảng 2,5 điểm (Agriculture 0,855 → 0,881, rừng 0,863 → 0,887; cùng nhãn, cùng phân đoạn). Bộ lớp mới chưa có mẫu B duyệt tay |
 | 5 | Độ chính xác, diện tích hiệu chỉnh (UA, PA, OA, diện tích, CI 95%) | `python/olofsson.py`, `tests/` | Xong, có kiểm thử |
 | 6 | Thống kê 7 lớp theo 45 xã, phường | | Chưa làm |
 | 7 | Biên tập bản đồ VN-2000 (EPSG:9205) | | Chưa làm |
@@ -106,7 +108,7 @@ Giới hạn thời gian: S1 có từ tháng 6 đến tháng 12/2026, S2 chỉ c
    Ra `seg_eval.csv` cho mọi tổ hợp kích thước đối tượng (0,25 đến 4 ha; lớp đô thị cần đối tượng nhỏ, thử thêm `--obj-ha 0.1 0.25`) và compactness; ưu tiên D nhỏ nhất khi có đa giác tham chiếu, GS nhỏ nhất khi chưa có. Ghi lý do chọn vào `runs/`.
 6. Phân loại đối tượng (mô hình chính), với tham số vừa chọn:
    ```
-   python local/obia.py --stack D:/dienbien/dienbien_features_2026.tif --train data/samples/mau_B.geojson --labels-a D:/dienbien/nhan_rung_2024.tif --phuong D:/dienbien/rung_2024/ranh_xa_dienbien_2025.geojson --out runs/2027-01_obia_05ha --obj-ha 0.5
+   python local/obia.py --stack D:/dienbien/dienbien_features_2026.tif --train data/samples/mau_B.geojson --labels-a D:/dienbien/nhan_rung_2024.tif D:/dienbien/rung_2024/ranh_xa_dienbien_2025.geojson --out runs/2027-01_obia_05ha --obj-ha 0.5
    ```
    Ra `lulc_obia_2026.tif`, `segments.tif`, `metrics.json` (macro-F1 kiểm định chéo theo khối), `area_by_class.csv`, `objects.npz`, `mau_C_phan_tang.csv`. So thêm hai thang lân cận bằng macro-F1 kiểm định chéo theo khối. Thiếu RAM thì giảm `--tile`.
 7. Đánh giá: nhập `mau_C_phan_tang.csv` (rút ngẫu nhiên phân tầng trên bản đồ OBIA) vào công cụ web (tập C), gán nhãn mù, xuất CSV, rồi `python python/olofsson.py mau_C.csv area_by_class.csv`.

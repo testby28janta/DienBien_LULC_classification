@@ -113,21 +113,6 @@ def test_obia_with_auto_labels_only(tmp_path):
     assert m["train_by_class"][2] == 0               # nhãn nhiễu không qua được ngưỡng độ thuần
 
 
-def test_ward_is_reference_only(tmp_path):
-    # phường giả = nửa trên ảnh: bản đồ vẫn đúng như ảnh, lớp 6 ở nửa dưới chỉ được báo, không bị đổi
-    t = make_stack(tmp_path / "stack.tif")
-    make_points(tmp_path / "b.geojson")
-    (x0, y0), (x1, y1) = xy(TR, 0, 0, offset="ul"), xy(TR, H // 2, W, offset="ul")
-    lon, lat = transform("EPSG:32648", "EPSG:4326", [x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0])
-    wards = {"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {"xa": "Phường Thử"}, "geometry": {"type": "Polygon", "coordinates": [list(zip(lon, lat))]}}]}
-    (tmp_path / "xa.geojson").write_text(json.dumps(wards), encoding="utf-8")
-    m = run(tmp_path / "stack.tif", [tmp_path / "b.geojson"], None, tmp_path / "out", obj_ha=0.4, tile=128, trees=50,
-            phuong=tmp_path / "xa.geojson")
-    check_map(tmp_path / "out", t)
-    assert m["urban_green_outside_ward_ha"] > 50          # góc trái dưới (lớp 6) nằm ngoài phường giả
-
-
 def test_image_context_is_neighbourhood_mean():
     xy = np.array([[0.0, 0.0], [50.0, 50.0], [2000.0, 2000.0]])
     v = np.array([[10.0], [30.0], [100.0]])

@@ -59,7 +59,7 @@ code{font-size:12px;overflow-wrap:anywhere}
 <div class="mute" id="toolHelp"></div>
 
 <h2>Lớp (phím 1 đến 7)</h2>
-<div class="mute">Xây dựng: ≥ 60% bề mặt là mái, đường, sân cứng → mật độ cao; 20–60% → mật độ thấp. Forest-shrub gồm rừng, cây bụi, cỏ. Urban green space: cây xanh, cỏ xen trong khu xây dựng; gán mẫu đủ nhiều để mô hình tự học.</div>
+<div class="mute">Built-up: đô thị và bản có từ khoảng 20% mái, đường, sân. Agriculture: lúa, nương, màu (cây hằng năm). Industrial crops: cà phê, mắc ca, cao su, chè, vườn cây ăn quả đã khép tán hoặc thấy rõ hàng; vườn mới trồng gán Agriculture. Forest: tán kín. Shrub-grass: cây bụi, cỏ, cây gỗ tái sinh, nương bỏ hóa.</div>
 <div class="cls" id="clsBtns"></div>
 
 <div class="row" style="margin-top:8px">
@@ -95,11 +95,10 @@ code{font-size:12px;overflow-wrap:anywhere}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
 <script>
 {
-// 7 lớp phủ của đề tài (màu khớp local/obia.py PALETTE và gee/). Xây dựng: ước lượng bằng mắt tỷ lệ mái nhà, đường, sân bê tông
-// trong ô hoặc đa giác: >= 60% là mật độ cao, 20-60% mật độ thấp. Cỏ thuộc Forest-shrub.
+// 7 lớp phủ của đề tài (màu khớp local/obia.py PALETTE và gee/)
 const CLS = [
-  [1,'HDB','High density buildup','#c0262d'],[2,'LDB','Low density buildup','#f29a5c'],[3,'AGR','Agriculture','#f2e266'],
-  [4,'FOR','Forest-shrub','#2e7d32'],[5,'WAT','Water surface','#3b82c4'],[6,'UGS','Urban green space','#8fd16a'],
+  [1,'BUI','Built-up','#c0262d'],[2,'AGR','Agriculture','#f2e266'],[3,'IND','Industrial crops','#e08a1e'],
+  [4,'FOR','Forest','#2e7d32'],[5,'SHR','Shrub-grass','#a3cf6e'],[6,'WAT','Water','#3b82c4'],
   [7,'OTH','Other land','#bdb8ad']];
 const TARGET = {B:200, C:50};            // mục tiêu tối thiểu mỗi lớp
 const BLOCK = 5000, TEST_PCT = 20;        // phải khớp với script GEE

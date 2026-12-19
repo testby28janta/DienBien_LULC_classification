@@ -1,11 +1,10 @@
 """Phân loại có giám sát dựa trên đối tượng (OBIA) cho tệp chồng đặc trưng Điện Biên 2026.
 
-Bảy lớp: 1 High density buildup (bề mặt xây dựng >= 60% đối tượng), 2 Low density buildup (20-60%),
-3 Agriculture, 4 Forest-shrub (rừng, cây bụi, cỏ), 5 Water surface, 6 Urban green space,
-7 Other land (đất trống, đá lộ, bãi cát, đất san lấp, mỏ).
-Mọi lớp do mô hình phân từ ảnh. Dữ liệu ngoài ảnh chỉ để dựa vào: lô rừng 2024 là nhãn gợi ý (mẫu B ưu tiên),
-ranh phường (--phuong) chỉ để đối chiếu, không đổi lớp. Để tách cây xanh đô thị với rừng, mỗi đối tượng có thêm
-trung bình kênh phân đoạn trong vùng 2*CTX_RADIUS_M quanh nó (ngữ cảnh lấy từ ảnh).
+Bảy lớp: 1 Built-up (đô thị, dân cư tập trung), 2 Agriculture (cây hằng năm: lúa, nương, màu),
+3 Industrial crops (cây công nghiệp lâu năm: cà phê, mắc ca, cao su, chè; gộp vườn cây ăn quả tập trung),
+4 Forest, 5 Shrub-grass (cây bụi, cỏ, cây gỗ tái sinh, nương bỏ hóa), 6 Water, 7 Other land (đất trống, đá lộ,
+bãi cát, đất san lấp, mỏ). Mọi lớp do mô hình phân từ ảnh; lô rừng 2024 chỉ là nhãn gợi ý (mẫu B ưu tiên).
+Mỗi đối tượng có thêm trung bình kênh phân đoạn trong vùng 2*CTX_RADIUS_M quanh nó (ngữ cảnh lấy từ ảnh).
 
 Các bước: phân đoạn SLIC theo ô -> đặc trưng đối tượng (trung bình, độ lệch chuẩn mọi kênh, diện tích,
 độ thuôn) -> nhãn đối tượng từ mẫu B (công cụ web) và raster nhãn lô rừng 2024 (tùy chọn, có kiểm tra độ thuần)
@@ -38,7 +37,6 @@ from sklearn.model_selection import GroupKFold
 
 log = logging.getLogger("obia")
 CLASSES = list(range(1, 8))
-URBAN_GREEN = 6
 # shortcut: bán kính ngữ cảnh đặt theo quy ước; so 150, 300, 600 m bằng macro-F1 theo khối
 CTX_RADIUS_M, CTX_CELL_M = 300.0, 100.0
 SEG_BANDS = ["B04_med", "B08_med", "B11_med", "NDVI_med", "VV_asc_med", "VH_asc_med"]
@@ -50,7 +48,7 @@ A_MIN_AGREE = 0.3
 
 
 PARENT_FACTOR = 4                      # đối tượng cấp cha lớn gấp 4 lần cấp con (ngữ cảnh đa thang)
-PALETTE = {1: "#c0262d", 2: "#f29a5c", 3: "#f2e266", 4: "#2e7d32", 5: "#3b82c4", 6: "#8fd16a", 7: "#bdb8ad"}  # khớp web, GEE
+PALETTE = {1: "#c0262d", 2: "#f2e266", 3: "#e08a1e", 4: "#2e7d32", 5: "#a3cf6e", 6: "#3b82c4", 7: "#bdb8ad"}  # khớp web, GEE
 
 
 def segment(img: np.ndarray, valid: np.ndarray, target_px: float, compactness: float) -> np.ndarray:
@@ -160,7 +158,7 @@ def read_training(paths: list[Path], crs, transform, shape) -> np.ndarray:
     return rasterize(shapes, out_shape=shape, transform=transform, fill=0, dtype="uint8")
 
 
-C_POINTS = {1: 50, 2: 60, 3: 100, 4: 120, 5: 50, 6: 50, 7: 50}   # tối thiểu 50 cho lớp hiếm
+C_POINTS = {1: 50, 2: 100, 3: 60, 4: 120, 5: 100, 6: 50, 7: 50}  # tối thiểu 50 cho lớp hiếm
 
 
 def write_sample_c(map_path: Path, csv_path: Path, seed: int) -> None:
@@ -176,17 +174,6 @@ def write_sample_c(map_path: Path, csv_path: Path, seed: int) -> None:
             lon, lat = rasterio.warp.transform(r.crs, "EPSG:4326", xs, ys)
             rows += [f"C{c}_{i},{a:.7f},{b:.7f},{c}" for i, (a, b) in enumerate(zip(lon, lat))]
     csv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
-
-
-def phuong_mask(path: Path, crs, transform, shape) -> np.ndarray:
-    """Raster 0/1 của các phường (tên xã bắt đầu bằng "Phường") từ ranh_xa_dienbien_2025.geojson."""
-    fs = [f for f in json.loads(path.read_text(encoding="utf-8"))["features"]
-          if str((f.get("properties") or {}).get("xa", "")).strip().lower().startswith("phường")]
-    if not fs:
-        raise ValueError(f"{path.name}: không có xã nào tên bắt đầu bằng 'Phường'")
-    log.info("Ranh đô thị: %d phường", len(fs))
-    return rasterize([(transform_geom("EPSG:4326", crs, f["geometry"]), 1) for f in fs],
-                     out_shape=shape, transform=transform, fill=0, dtype="uint8")
 
 
 def image_context(xy: np.ndarray, area: np.ndarray, values: np.ndarray, radius_m: float = CTX_RADIUS_M) -> np.ndarray:
@@ -211,7 +198,7 @@ def image_context(xy: np.ndarray, area: np.ndarray, values: np.ndarray, radius_m
 
 def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha: float = 1.0,
         compactness: float = 0.1, tile: int = 2048, trees: int = 300, max_per_class: int = 3000, seed: int = 42,
-        phuong: Path | None = None, ctx_radius_m: float = CTX_RADIUS_M, exclude: tuple[str, ...] = ()) -> dict:
+        ctx_radius_m: float = CTX_RADIUS_M, exclude: tuple[str, ...] = ()) -> dict:
     """Chạy toàn bộ OBIA; trả về các chỉ số đã ghi vào metrics.json."""
     t0 = time.time()
     out.mkdir(parents=True, exist_ok=True)
@@ -309,15 +296,6 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
         pred = np.zeros(offset + 1, np.uint8)
         for i in range(0, len(X), 200000):
             pred[1 + i:1 + i + 200000] = model.predict(X[i:i + 200000])
-        ugs_out_ha = None
-        if phuong is not None:      # chỉ đối chiếu: cây xanh đô thị ngoài phường là điểm cần xem lại, không sửa
-            urban = phuong_mask(phuong, src.crs, src.transform, (src.height, src.width))
-            r, c = rasterio.transform.rowcol(src.transform, xy[:, 0], xy[:, 1])
-            in_ward = urban[np.clip(r, 0, src.height - 1), np.clip(c, 0, src.width - 1)] > 0
-            out_w = (pred[1:] == URBAN_GREEN) & ~in_ward
-            ugs_out_ha = float(X[out_w, feat_names.index("area_px")].sum() * px_area_ha)
-            if ugs_out_ha:
-                log.warning("Urban green space ngoài 3 phường: %.1f ha, xem lại trên ảnh", ugs_out_ha)
 
         metrics = {"n_objects": int(offset), "n_train_objects": int(len(tr)), "n_test_objects": int(len(te)),
                    "train_by_class": {int(c): int((y[tr] == c).sum()) for c in CLASSES},
@@ -325,7 +303,6 @@ def run(stack: Path, train: list[Path], labels_a: Path | None, out: Path, obj_ha
                    "cv_macro_f1_sd": float(np.std(cv)) if cv else None, "cv_folds": len(cv),
                    "importance_top20": sorted(zip(feat_names, model.feature_importances_.round(4).tolist()),
                                               key=lambda t: -t[1])[:20],
-                   "urban_green_outside_ward_ha": ugs_out_ha,
                    "a_labels_dropped_by_class": a_dropped,
                    "params": {"obj_ha": obj_ha, "parent_factor": PARENT_FACTOR, "compactness": compactness, "ctx_radius_m": ctx_radius_m, "tile": tile, "trees": trees,
                               "seed": seed, "seg_bands": SEG_BANDS, "excluded_bands": [b for b in all_names if b not in names], "purity_a": PURITY_A, "purity_b": PURITY_B,
@@ -361,7 +338,6 @@ def main() -> None:
     ap.add_argument("--stack", type=Path, required=True)
     ap.add_argument("--train", type=Path, nargs="*", default=[], help="GeoJSON mẫu B xuất từ công cụ web")
     ap.add_argument("--labels-a", type=Path, help="raster nhãn 1..7 trên lưới tệp chồng, vd nhan_rung_2024.tif từ lô rừng; tùy chọn")
-    ap.add_argument("--phuong", type=Path, help="ranh_xa_dienbien_2025.geojson: chỉ đối chiếu (diện tích Urban green space ngoài phường), không đổi lớp")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--obj-ha", type=float, default=1.0, help="kích thước đối tượng trung bình (ha); thử 0.5, 1, 2")
     ap.add_argument("--compactness", type=float, default=0.1)
@@ -377,7 +353,7 @@ def main() -> None:
     # bộ đệm GDAL phải chứa trọn một hàng khối của ô (57 kênh xen điểm ảnh: ~0,5 GB/ô 2048), nếu không mỗi kênh giải nén lại cả ô
     with rasterio.Env(GDAL_CACHEMAX=2048):
         m = run(a.stack, a.train, a.labels_a, a.out, a.obj_ha, a.compactness, a.tile, a.trees, seed=a.seed,
-                phuong=a.phuong, exclude=tuple(a.exclude_bands))
+                exclude=tuple(a.exclude_bands))
     print(json.dumps({k: m[k] for k in ("n_objects", "n_train_objects", "cv_macro_f1_mean", "cv_macro_f1_sd")}, ensure_ascii=False))
 
 

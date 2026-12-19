@@ -4,18 +4,18 @@
  * "Hợp đồng kênh"), tải lên làm asset.
  * Vai trò: chạy Random Forest theo điểm ảnh làm đường cơ sở P0 để so với GEOBIA (local/obia.py).
  * Chỉ dùng nguồn Việt Nam: ranh tỉnh và lô rừng 2024 từ tnr.vnforest.gov.vn, mẫu B từ công cụ web.
- * Lớp: 1 High density buildup, 2 Low density buildup, 3 Agriculture, 4 Forest-shrub, 5 Water surface,
- * 6 Urban green space, 7 Other land. Mọi lớp phân từ ảnh; lô rừng chỉ là nhãn gợi ý.
+ * Lớp: 1 Built-up, 2 Agriculture, 3 Industrial crops, 4 Forest, 5 Shrub-grass, 6 Water, 7 Other land.
+ * Mọi lớp phân từ ảnh; lô rừng chỉ là nhãn gợi ý.
  *****************************************************************/
 
 var FEATURE_ASSET = 'projects/YOUR_PROJECT/assets/dienbien_features_2026';
 var PROVINCE_ASSET = 'projects/YOUR_PROJECT/assets/ranh_tinh_dienbien_2025';   // từ local/tai_du_lieu_rung.py
-var LO_RUNG_ASSET = 'projects/YOUR_PROJECT/assets/nhan_rung_2024';            // raster lop_goi_y (3, 4, 5, 7), xem README
+var LO_RUNG_ASSET = 'projects/YOUR_PROJECT/assets/nhan_rung_2024';            // raster lop_goi_y (2, 4, 5, 6), xem README
 var SAMPLES_B_ASSET = '';       // vd 'projects/YOUR_PROJECT/assets/mau_B_2026' (GeoJSON từ công cụ web); '' = chỉ dùng lô rừng
 var SCALE = 10, N_TREES = 200, N_PER_CLASS = 1500, TEST_PCT = 20;
 var FOLDER = 'GEE_DienBien_2026', UTM = 'EPSG:32648';
 var CLASSES = [1, 2, 3, 4, 5, 6, 7];
-var PALETTE = ['C0262D', 'F29A5C', 'F2E266', '2E7D32', '3B82C4', '8FD16A', 'BDB8AD'];   // khớp obia.py và web
+var PALETTE = ['C0262D', 'F2E266', 'E08A1E', '2E7D32', 'A3CF6E', '3B82C4', 'BDB8AD'];   // khớp obia.py và web
 
 // ---------- 1. Ranh tỉnh và tệp chồng (chỉ nguồn Việt Nam và ảnh tự xử lý) ----------
 var aoi = ee.FeatureCollection(PROVINCE_ASSET).geometry();
@@ -81,5 +81,5 @@ Export.image.toDrive({image: mapped, description: 'DB2026_LULC_10m', folder: FOL
 // Mẫu phân tầng cho tập C: nhập vào công cụ web, chế độ đánh giá mù
 Export.table.toDrive({
   collection: mapped.stratifiedSample({numPoints: 0, classBand: 'class', region: aoi, scale: SCALE, projection: UTM,
-    seed: 11, classValues: CLASSES, classPoints: [50, 60, 100, 120, 50, 50, 50], geometries: true, tileScale: 16}),
+    seed: 11, classValues: CLASSES, classPoints: [50, 100, 60, 120, 100, 50, 50], geometries: true, tileScale: 16}),
   description: 'DB2026_mau_C', folder: FOLDER, fileFormat: 'CSV'});
