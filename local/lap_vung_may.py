@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from contextlib import nullcontext
 import logging
 from pathlib import Path
 
@@ -67,15 +68,21 @@ def run(stack: Path, run_dir: Path, aoi: Path, out: Path, obj_ha: float = 1.0, c
         seg_pos = [bands.index(b) + 1 for b in SEG_BANDS_DRY]
         lo, hi = seg_scaling(src, [names.index(b) + 1 for b in SEG_BANDS_DRY])
         target_px = obj_ha * 1e4 / abs(src.transform.a * src.transform.e)
-        with rasterio.open(run_dir / "lulc_obia_2026.tif") as m:
+        tc_in = run_dir / "tin_cay.tif"   # có thì chép sang và điền độ tin cậy cho phần lấp
+        with rasterio.open(run_dir / "lulc_obia_2026.tif") as m, \
+                (rasterio.open(tc_in) if tc_in.exists() else nullcontext()) as tci:
             prof, cmap = m.profile, m.colormap(1)
-            with rasterio.open(out / "lulc_obia_2026.tif", "w", **prof) as dst:
+            with rasterio.open(out / "lulc_obia_2026.tif", "w", **prof) as dst, \
+                    (rasterio.open(out / "tin_cay.tif", "w", **tci.profile) if tci else nullcontext()) as tco:
+                if tco:
+                    tco.descriptions = tci.descriptions
                 filled = np.zeros(256)
                 n_obj = 0
                 for r0 in range(0, src.height, TILE):
                     for c0 in range(0, src.width, TILE):
                         win = Window(c0, r0, min(TILE, src.width - c0), min(TILE, src.height - r0))
                         mp = m.read(1, window=win)
+                        tc = tci.read(window=win) if tci else None
                         data = read_masked(src, idx, win)
                         gap = (mp == 0) & inside[r0:r0 + win.height, c0:c0 + win.width] & ~np.ma.getmaskarray(data).any(0)
                         if gap.sum() >= 50:
@@ -83,11 +90,21 @@ def run(stack: Path, run_dir: Path, aoi: Path, out: Path, obj_ha: float = 1.0, c
                             n = int(lbl.max())
                             if n:
                                 xg = np.column_stack([object_stats(lbl, data.filled(0), n)[1:], shape_stats(lbl, n)[1:, :2]])
-                                p = np.concatenate([[0], model.predict(xg)]).astype(np.uint8)
+                                pr = model.predict_proba(xg)
+                                r2 = pr.copy()
+                                r2[np.arange(len(pr)), pr.argmax(1)] = -1
+                                o = np.column_stack([pr.argmax(1), r2.argmax(1)])   # argmax như model.predict
+                                p = np.concatenate([[0], model.classes_[o[:, 0]]]).astype(np.uint8)
                                 mp = np.where(lbl > 0, p[lbl], mp)
+                                if tc is not None:
+                                    sec = np.concatenate([[0], model.classes_[o[:, 1]]]).astype(np.uint8)
+                                    mg = np.concatenate([[0], np.round(100 * (pr[np.arange(len(pr)), o[:, 0]] - pr[np.arange(len(pr)), o[:, 1]]))]).astype(np.uint8)
+                                    tc = np.stack([np.where(lbl > 0, sec[lbl], tc[0]), np.where(lbl > 0, mg[lbl], tc[1])])
                                 filled += np.bincount(p[lbl[lbl > 0]], minlength=256)
                                 n_obj += n
                         dst.write(mp[None], window=win)
+                        if tco:
+                            tco.write(tc, window=win)
                 dst.write_colormap(1, cmap)
     px_ha = abs(src.transform.a * src.transform.e) / 1e4
     with rasterio.open(out / "lulc_obia_2026.tif") as r:

@@ -135,7 +135,14 @@ def run(run_dir: Path, train: list[Path], labels_a: Path | None, maldlr: Path | 
     model = rf().fit(X[tr], y[tr], sample_weight=sw[tr])
     # Không hiệu chỉnh tỷ lệ lớp: thử EM của Saerens et al. (2002) với xác suất RF làm mất gần hết lớp hiếm
     # (đô thị 4.510 -> 1.355 ha, đất khác 1.348 -> 7 ha ở k = 0,5; runs/2026-12-19_cay_cn_loai_rung/).
-    p = np.concatenate([model.predict(X[i:i + 200000]) for i in range(0, n, 200000)])
+    proba = np.concatenate([model.predict_proba(X[i:i + 200000]) for i in range(0, n, 200000)]).astype(np.float32)
+    i1 = proba.argmax(1)                                     # = model.predict, kể cả khi hòa (lấy lớp đầu)
+    p1 = proba[np.arange(n), i1]
+    rest = proba.copy()
+    rest[np.arange(n), i1] = -1
+    i2 = rest.argmax(1)
+    p, second = model.classes_[i1], model.classes_[i2]
+    margin = p1 - proba[np.arange(n), i2]
     pred = np.zeros(n + 1, np.uint8)
     pred[1:] = p
     p_te = pred[1 + te]
@@ -157,8 +164,16 @@ def run(run_dir: Path, train: list[Path], labels_a: Path | None, maldlr: Path | 
             dst.write(pred[seg.read(1, window=win)][None], window=win)
         dst.write_colormap(1, {0: (0, 0, 0, 0), **{c: tuple(int(v[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
                                                     for c, v in PALETTE.items()}})
+    # độ tin cậy: kênh 1 lớp đứng thứ hai, kênh 2 chênh xác suất hai lớp đầu x100 (0 = ngang nhau)
+    tc = np.zeros((2, n + 1), np.uint8)
+    tc[0, 1:], tc[1, 1:] = second, np.round(margin * 100)
+    with rasterio.open(run_dir / "segments.tif") as seg, \
+            rasterio.open(out / "tin_cay.tif", "w", **(cls_prof | {"count": 2})) as dst:
+        dst.descriptions = ("lop_thu_hai", "chenh_xac_suat_x100")
+        for _, win in seg.block_windows(1):
+            dst.write(tc[:, seg.read(1, window=win)], window=win)
     write_sample_c(out / "lulc_obia_2026.tif", out / "mau_C_phan_tang.csv", seed, {**C_POINTS, 8: 50, 9: 50, 10: 50})
-    np.savez_compressed(out / "objects.npz", X=X, y=y, pred=pred[1:], xy=xy, blk_hash=h, feat_names=feat_names)
+    np.savez_compressed(out / "objects.npz", X=X, y=y, pred=pred[1:], second=second, margin=margin.astype(np.float16), xy=xy, blk_hash=h, feat_names=feat_names)
     (out / "area_by_class.csv").write_text("class,area_ha\n" + "".join(f"{c},{area[c]:.2f}\n" for c in CLASSES),
                                            encoding="utf-8")
     (out / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
