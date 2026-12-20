@@ -1,0 +1,49 @@
+id,nhom,lon,lat,v7,k,nhan,tin_cay,ghi_chu
+F15,F,103.033354,21.583968,3,0,4,2,cum cay tai sinh canh ruong bac thang cu
+F01,F,103.126133,22.031001,3,1,4,1,"tan min deu, khong thay hang"
+G12,G,103.433369,21.652344,5,2,3,2,"hang cay thang tren Esri, S2 mua kho nau (cao su rung la?)"
+F11,F,103.1098,22.03551,3,3,4,2,dam cay giua nuong
+E04,E,103.361015,21.99929,4,4,5,2,co bui nau
+E14,E,103.006392,21.422803,3,5,1,2,day nha ven duong
+F07,F,103.097071,20.955472,3,6,5,2,co xanh canh ruong bac thang moi dao
+F13,F,103.081583,21.285318,3,7,4,3,rung
+G11,G,102.992175,21.573271,5,8,4,3,rung
+E10,E,103.026868,21.578021,3,9,3,2,hang cay theo duong dong muc
+G10,G,103.380853,21.769259,3,10,6,1,suoi va cay ven suoi
+G14,G,103.004495,21.455925,5,11,V,2,vuon nha quanh ban
+F06,F,103.114012,21.349268,3,12,4,2,tan toi day canh duong
+G06,G,103.084948,21.456414,5,13,4,3,rung ven duong
+E05,E,103.380275,21.648131,4,14,4,3,rung
+G01,G,103.124254,21.551149,3,15,1,3,"ban, ao"
+E15,E,103.151245,21.856894,3,16,5,2,"kham bui co, cum cay"
+G05,G,103.340781,21.764346,3,17,U,0,"Esri cu la co, S2 2026 xanh dam: khong ro"
+G03,G,102.75437,21.674258,5,18,3,1,"tan min deu co cho trong, S2 mua mua may"
+G16,G,102.961069,21.338721,3,19,2,3,ruong lua thung lung
+E16,E,103.409775,21.986673,3,20,V,2,vuon nha
+F05,F,103.371684,21.784885,3,21,2,2,ruong xanh canh ao
+F16,F,103.370008,21.607385,3,22,3,1,tan min deu co soc mo
+G09,G,103.26304,21.506047,5,23,2,2,khoang nuong trong rung
+F08,F,103.007252,21.180504,3,24,5,2,cum cay va bui
+G13,G,103.354653,21.54735,5,25,3,2,"tan min deu, duong ke thang, gan ban (ca phe?)"
+F12,F,102.867556,21.259444,3,26,4,3,rung ven suoi
+F02,F,103.340796,21.661922,3,27,5,2,co va cum cay
+E09,E,103.203456,21.500991,4,28,3,2,"tan min deu, duong lo thang ke o"
+E02,E,103.255212,21.539204,4,29,3,2,"tan min deu, duong lo thang"
+F03,F,103.064419,21.694693,3,30,5,2,bui kho
+F04,F,103.464745,21.609009,3,31,5,1,mang cay xanh giua bac thang moi dao
+E07,E,103.471405,21.69199,4,32,4,2,dam cay nho trong bui
+G15,G,103.500415,21.578172,5,33,4,3,rung ven duong
+G04,G,103.038587,21.503561,3,34,4,3,bia rung
+E13,E,103.106287,21.116433,4,35,5,2,co canh ban
+E11,E,103.115612,20.964439,3,36,5,2,co va dat do moi phat
+E08,E,103.023118,21.405481,3,37,V,2,cay xanh trong thi tran
+F10,F,103.16219,21.382317,3,38,3,2,khoi tan min deu voi duong lo
+E01,E,103.085513,21.234786,3,39,V,2,vuon canh ban
+G08,G,103.167694,21.536007,5,40,5,1,kham cay bui
+G02,G,103.177798,21.077657,5,41,2,1,S2 2026 dat trong o tam: moi phat/trong moi
+G07,G,103.187885,21.315941,5,42,V,2,vuon trong ban
+F09,F,103.095896,21.689277,3,43,5,2,bui co nau
+F14,F,103.336411,21.782727,3,44,3,1,"tan min deu, S2 mua mua may"
+E03,E,103.245099,21.11576,4,45,4,3,rung
+E12,E,103.250558,21.265392,4,46,4,3,rung
+E06,E,103.391338,22.067059,3,47,5,2,bui co hang

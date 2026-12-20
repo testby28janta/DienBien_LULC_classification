@@ -8,7 +8,7 @@
 // Trang duyệt mù: mỗi ô một điểm, ảnh Esri zoom 17, vòng tròn 30 m; ?p=trang, ?z=mức phóng
 const q = new URLSearchParams(location.search), P = +(q.get('p') || 0), Z = +(q.get('z') || 17), N = 12;
 const K = q.get('k') ? q.get('k').split(',').map(Number) : null;   // ?k=1,5,9: chỉ các điểm này
-fetch('diem.json').then(r => r.json()).then(pts => (K || [...Array(N).keys()].map(i => P * N + i)).filter(k => k < pts.length).forEach(k => {
+fetch(q.get('f') || 'diem.json').then(r => r.json()).then(pts => (K || [...Array(N).keys()].map(i => P * N + i)).filter(k => k < pts.length).forEach(k => {
   const [lon, lat] = pts[k], c = document.createElement('div'); c.className = 'c';
   c.innerHTML = `<div class="t">#${k}</div><div class="m" id="m${k}"></div>`; document.getElementById('g').append(c);
   const m = L.map('m' + k, {zoomControl: false, attributionControl: false}).setView([lat, lon], Z);
