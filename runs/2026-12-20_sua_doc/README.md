@@ -1,5 +1,7 @@
 # Sửa lỗi theo độ dốc: bản đồ v6 (20/12/2026)
 
+> Bản v6 đã được thay bằng v7 (20/12/2026), xem `runs/2026-12-20_nong_nghiep/`.
+
 **Bản đồ cuối v6** = huấn luyện lại (`local/retrain.py`) trên phân đoạn `obia_final` với nhãn gợi ý nông nghiệp lọc chặt hơn và 60 mẫu B mới, rồi lấp vùng mây (`local/lap_vung_may.py`).
 
 ## Vì sao sửa

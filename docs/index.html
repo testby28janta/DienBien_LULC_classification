@@ -45,8 +45,8 @@ body.view .edit{display:none}body:not(.view) .viewonly{display:none}body.view #m
 
 <h2>Lớp ảnh nền</h2>
 <div id="layers"></div>
-<div class="viewonly"><h2>Chú giải (bản đồ v6, diện tích ha)</h2><div id="legend"></div>
-<div class="mute" style="margin-top:4px">Sentinel-1/2 năm 2026, phân loại GEOBIA. OA 0,693 ± 0,038 trên mẫu C2 do Claude gán (số tham khảo). Chưa có lớp: 230 ha.</div></div>
+<div class="viewonly"><h2>Chú giải (bản đồ v7, diện tích ha)</h2><div id="legend"></div>
+<div class="mute" style="margin-top:4px">Sentinel-1/2 năm 2026, phân loại GEOBIA. OA 0,707 ± 0,037 trên mẫu C2 do Claude gán (số tham khảo). Chưa có lớp: 230 ha.</div></div>
 <details class="edit"><summary>Thêm lớp ảnh của bạn (XYZ tiles)</summary>
 <div class="row" style="margin-top:6px"><input id="lyName" placeholder="Tên, vd S2 mùa khô RGB" style="flex:1"></div>
 <div class="row" style="margin-top:4px"><input id="lyUrl" placeholder="tiles/s2_kho_rgb/{z}/{x}/{y}.png" style="flex:1"></div>
@@ -111,7 +111,7 @@ const CLS = [
 const TARGET = {B:200, C:50};            // mục tiêu tối thiểu mỗi lớp
 const BLOCK = 5000, TEST_PCT = 20;        // phải khớp với script GEE
 const VI = ['Đô thị', 'Nông nghiệp', 'Cây công nghiệp', 'Rừng', 'Cây bụi - cỏ', 'Mặt nước', 'Đất khác'];
-const AREA_HA = [4300, 227800, 12055, 415257, 289793, 4616, 1308];   // runs/2026-12-20_sua_doc/area_by_class.csv (v6)
+const AREA_HA = [3720, 164318, 14250, 410510, 357209, 4337, 785];   // runs/2026-12-20_nong_nghiep/area_by_class.csv (v7)
 const KEY = 'db2026_samples_v1', KEY_LY = 'db2026_layers_v1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
