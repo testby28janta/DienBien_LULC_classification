@@ -1,0 +1,17 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Duyệt điểm (mù)</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>body{margin:0;font:12px sans-serif}#g{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px}
+.c{position:relative}.m{height:300px}.t{position:absolute;z-index:999;left:4px;top:4px;background:#fff;padding:1px 4px;font-weight:bold}</style>
+<div id="g"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// Trang duyệt mù: mỗi ô một điểm, ảnh Esri zoom 17, vòng tròn 30 m; ?p=trang, ?z=mức phóng
+const q = new URLSearchParams(location.search), P = +(q.get('p') || 0), Z = +(q.get('z') || 17), N = 12;
+fetch('diem.json').then(r => r.json()).then(pts => pts.slice(P * N, P * N + N).forEach(([lon, lat], i) => {
+  const k = P * N + i, c = document.createElement('div'); c.className = 'c';
+  c.innerHTML = `<div class="t">#${k}</div><div class="m" id="m${k}"></div>`; document.getElementById('g').append(c);
+  const m = L.map('m' + k, {zoomControl: false, attributionControl: false}).setView([lat, lon], Z);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19}).addTo(m);
+  L.circle([lat, lon], {radius: 30, color: '#ff00ff', weight: 2, fill: false}).addTo(m);
+}));
+</script></html>
