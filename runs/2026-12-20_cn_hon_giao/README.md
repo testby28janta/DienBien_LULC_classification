@@ -1,6 +1,6 @@
 # Tách cây công nghiệp khỏi lớp Hỗn giao (20/12/2026)
 
-**Kết luận: chưa tách được cây CN theo vị trí ở độ phân giải 10 m.** Lấy thêm mẫu rồi huấn luyện lại thì cây CN chỉ tăng 507 ha và độ chính xác không đổi, nên bản đồ chính **vẫn là v8**. Thay vào đó, đã đo được thành phần thật của lớp Hỗn giao bằng mẫu ngẫu nhiên.
+**Kết luận: chưa tách được cây CN theo vị trí ở độ phân giải 10 m.** Lấy thêm mẫu rồi huấn luyện lại thì cây CN chỉ tăng 507 ha và độ chính xác không đổi, nên không dùng bản huấn luyện lại. Thay vào đó, đã đo được thành phần thật của lớp Hỗn giao bằng mẫu ngẫu nhiên.
 
 ## Cách làm
 
@@ -37,7 +37,7 @@ Theo từng nhóm:
 - Nhóm **C**: 9/12 điểm là rừng, 3/12 là cây bụi, không có cây CN.
 - Vòng 2: chỉ 2/36 điểm là cây CN đã khép tán. Hai điểm thấy vườn trồng theo hàng trên ảnh Esri nhưng ảnh S2 2026 cho thấy cây còn non hoặc mới phát.
 
-## Thử huấn luyện lại (v9, không dùng)
+## Thử huấn luyện lại (không dùng)
 
 Thêm 85 mẫu B (`data/samples/mau_B_hon_giao_2026-12-20.geojson`; lớp 4: 39, lớp 5: 25, lớp 3: 11, lớp 2: 6, lớp 1: 3, lớp 6: 1), rồi chạy lại toàn bộ chuỗi với cùng quyết định nhóm (thêm cặp nhỏ mới 36 = NN/Mặt nước → Hỗn giao):
 
@@ -46,7 +46,7 @@ Thêm 85 mẫu B (`data/samples/mau_B_hon_giao_2026-12-20.geojson`; lớp 4: 39,
 - Hỗn giao: 56.223 ha (v8: 50.184).
 - OA phần 7 lớp: 0,700 ± 0,038 (v8: 0,704). Xem `stehman_v9_thu.txt` và `metrics_v9_thu.json`.
 
-Thay đổi nằm trong sai số, nên không đổi bản đồ chính.
+Thay đổi nằm trong sai số, nên không dùng bản này. Sau đó người dùng chọn chuyển nhóm C sang Rừng: bản chốt v9 (`runs/2026-12-20_v9_chot/`).
 
 ## Hệ quả cho số liệu
 
