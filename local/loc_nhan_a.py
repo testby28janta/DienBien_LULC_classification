@@ -4,6 +4,9 @@ Lô rừng là hiện trạng cuối 2024; đến 2026 có lô cây bụi đã t
 Điểm ảnh có nhãn trái với ảnh mùa khô thì bỏ nhãn (về 0), không đổi sang lớp khác: lớp vẫn do mô hình phân từ ảnh.
 Ngưỡng đặt theo phân vị trong chính các lô (đo 19/12/2026 trên 535 nghìn điểm ảnh mẫu): rừng có NDVI mùa khô
 trung vị 0,76 (p10 0,62), BSI mùa khô -0,23; cây bụi NDVI 0,61, BSI -0,04; nông nghiệp NDVI 0,53, BSI 0,03.
+Ngưỡng nông nghiệp siết 20/12/2026 theo 44 đối tượng nông nghiệp trên dốc > 30° mà Claude xem trên ảnh
+(`data/samples/mau_B_sua_doc_2026-12-20.geojson`): nương thật NDVI mùa khô trung vị 0,45 (tối đa 0,68), BSI 0,13;
+cây bụi và rừng bị gọi nhầm là nông nghiệp NDVI 0,69 đến 0,71, BSI -0,07 đến -0,10. NDVI mùa khô 0,63 tách đúng 86%.
 
     python local/loc_nhan_a.py --labels nhan_rung_2024.tif --stack dienbien_features_2026_2mua.tif --out nhan_rung_2024_loc.tif
 """
@@ -23,7 +26,7 @@ NEED = ["NDVI_dry", "BSI_dry"]
 # chỉ số × 10000 như hợp đồng kênh
 T = {"forest_ndvi_dry": 6200, "forest_bsi_dry": -1000,      # rừng còn tán: xanh và không lộ đất mùa khô
      "shrub_min_ndvi_dry": 4500, "shrub_max_ndvi_dry": 7000,  # cây bụi: xanh vừa; dưới là nương đang phát, trên là rừng
-     "agri_forestlike_ndvi_dry": 7000, "agri_forestlike_bsi_dry": -1500}
+     "agri_max_ndvi_dry": 6300, "agri_min_bsi_dry": 0}         # nông nghiệp: mùa khô phải lộ đất hoặc thưa xanh
 
 
 def keep_mask(lab: np.ndarray, ndvi_dry: np.ndarray, bsi_dry: np.ndarray) -> np.ndarray:
@@ -34,7 +37,7 @@ def keep_mask(lab: np.ndarray, ndvi_dry: np.ndarray, bsi_dry: np.ndarray) -> np.
     s = lab == 5
     keep[s] = (ndvi_dry[s] >= T["shrub_min_ndvi_dry"]) & (ndvi_dry[s] < T["shrub_max_ndvi_dry"])
     a = lab == 2
-    keep[a] = ~((ndvi_dry[a] >= T["agri_forestlike_ndvi_dry"]) & (bsi_dry[a] < T["agri_forestlike_bsi_dry"]))
+    keep[a] = (ndvi_dry[a] < T["agri_max_ndvi_dry"]) | (bsi_dry[a] >= T["agri_min_bsi_dry"])
     return keep
 
 

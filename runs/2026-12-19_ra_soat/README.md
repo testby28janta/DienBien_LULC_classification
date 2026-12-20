@@ -1,5 +1,7 @@
 # Rà soát toàn bộ và bản đồ cuối v5 (19–20/12/2026)
 
+> Bản v5 đã được thay bằng v6 (20/12/2026), xem `runs/2026-12-20_sua_doc/`.
+
 **Bản đồ cuối v5** = bản v4 (`local/retrain.py`, `runs/2026-12-19_cay_cn_loai_rung/`) + lấp vùng mây (`local/lap_vung_may.py`).
 
 ## Lấp vùng mây

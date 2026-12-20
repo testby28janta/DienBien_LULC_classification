@@ -90,7 +90,7 @@ def fill_missing(m: np.ndarray) -> np.ndarray:
 
 
 def run(run_dir: Path, train: list[Path], labels_a: Path | None, maldlr: Path | None, extra: list[Path], out: Path,
-        trees: int = 300, max_per_class: int = 3000, seed: int = 42) -> dict:
+        trees: int = 300, max_per_class: int = 3000, seed: int = 42, b_weight: float = 1.0) -> dict:
     """Gán nhãn lại, thêm đặc trưng, huấn luyện, dự đoán và ghi bản đồ; trả về các chỉ số."""
     t0 = time.time()
     out.mkdir(parents=True, exist_ok=True)
@@ -110,6 +110,7 @@ def run(run_dir: Path, train: list[Path], labels_a: Path | None, maldlr: Path | 
         ya = np.where((ya == 4) & (cf[1:, 1:].sum(1) > 0), sub, ya)
     y = np.where(yb > 0, yb, ya)
     from_a = (yb == 0) & (y > 0)
+    sw = np.where(yb > 0, b_weight, 1.0)   # mẫu B người duyệt trên ảnh nặng hơn nhãn gợi ý A
     if extra_names:
         X = np.hstack([X, fill_missing(means).astype(np.float32)])
         feat_names += extra_names + ["extra_missing"]
@@ -124,14 +125,14 @@ def run(run_dir: Path, train: list[Path], labels_a: Path | None, maldlr: Path | 
                                         n_jobs=-1, random_state=seed)
     cv, own = [], np.ones(len(tr))
     for a, b in GroupKFold(5).split(X[tr], y[tr], bx[tr]):
-        m = rf().fit(X[tr][a], y[tr][a])
+        m = rf().fit(X[tr][a], y[tr][a], sample_weight=sw[tr][a])
         cv.append(f1_score(y[tr][b], m.predict(X[tr][b]), average="macro"))
         pr, col = m.predict_proba(X[tr][b]), {c: i for i, c in enumerate(m.classes_)}
         own[b] = [pr[i, col[c]] if c in col else 1.0 for i, c in enumerate(y[tr][b])]
     drop = from_a[tr] & (own < A_MIN_AGREE)
     a_dropped = {int(c): int((y[tr][drop] == c).sum()) for c in CLASSES}
     tr = tr[~drop]
-    model = rf().fit(X[tr], y[tr])
+    model = rf().fit(X[tr], y[tr], sample_weight=sw[tr])
     # Không hiệu chỉnh tỷ lệ lớp: thử EM của Saerens et al. (2002) với xác suất RF làm mất gần hết lớp hiếm
     # (đô thị 4.510 -> 1.355 ha, đất khác 1.348 -> 7 ha ở k = 0,5; runs/2026-12-19_cay_cn_loai_rung/).
     p = np.concatenate([model.predict(X[i:i + 200000]) for i in range(0, n, 200000)])
@@ -146,7 +147,7 @@ def run(run_dir: Path, train: list[Path], labels_a: Path | None, maldlr: Path | 
                "test_macro_f1": float(f1_score(y[te], p_te, average="macro")),
                "test_f1_by_class": dict(zip(map(int, CLASSES), f1_score(y[te], p_te, labels=CLASSES, average=None, zero_division=0).round(3).tolist())),
                "test_confusion": confusion_matrix(y[te], p_te, labels=CLASSES).tolist(),
-               "a_labels_dropped_by_class": a_dropped, "extra_features": extra_names,
+               "a_labels_dropped_by_class": a_dropped, "b_weight": b_weight, "extra_features": extra_names,
                "importance_top20": sorted(zip(feat_names, model.feature_importances_.round(4).tolist()), key=lambda t: -t[1])[:20],
                "map_area_ha_by_class": {int(c): round(float(area[c]), 2) for c in CLASSES},
                "note": "Chỉ số kiểm định là mức khớp với nhãn lô và mẫu B, chưa phải độ chính xác bản đồ."}
@@ -174,10 +175,11 @@ def main() -> None:
     ap.add_argument("--extra", type=Path, nargs="*", default=[], help="raster kênh thêm, cùng lưới với segments.tif")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--trees", type=int, default=300)
+    ap.add_argument("--b-weight", type=float, default=1.0, help="trọng số mẫu B so với nhãn gợi ý A (mặc định 1)")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     with rasterio.Env(GDAL_CACHEMAX=2048):
-        m = run(a.run, a.train, a.labels_a, a.maldlr, a.extra, a.out, a.trees)
+        m = run(a.run, a.train, a.labels_a, a.maldlr, a.extra, a.out, a.trees, b_weight=a.b_weight)
     print(json.dumps({k: m[k] for k in ("cv_macro_f1_mean", "test_f1_by_class", "map_area_ha_by_class")}, ensure_ascii=False))
 
 
