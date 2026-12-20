@@ -45,8 +45,8 @@ body.view .edit{display:none}body:not(.view) .viewonly{display:none}body.view #m
 
 <h2>Lớp ảnh nền</h2>
 <div id="layers"></div>
-<div class="viewonly"><h2>Chú giải (bản đồ v7, diện tích ha)</h2><div id="legend"></div>
-<div class="mute" style="margin-top:4px">Sentinel-1/2 năm 2026, phân loại GEOBIA. OA 0,707 ± 0,037 trên mẫu C2 do Claude gán (số tham khảo). Chưa có lớp: 230 ha.</div></div>
+<div class="viewonly"><h2>Chú giải (bản đồ v8, diện tích ha)</h2><div id="legend"></div>
+<div class="mute" style="margin-top:4px">Sentinel-1/2 năm 2026, phân loại GEOBIA. OA phần 7 lớp 0,704 ± 0,038 trên mẫu C2 do Claude gán (số tham khảo). Hỗn giao: vùng mô hình không chắc chắn (rừng, cây bụi, cây CN lẫn nhau).</div></div>
 <details class="edit"><summary>Thêm lớp ảnh của bạn (XYZ tiles)</summary>
 <div class="row" style="margin-top:6px"><input id="lyName" placeholder="Tên, vd S2 mùa khô RGB" style="flex:1"></div>
 <div class="row" style="margin-top:4px"><input id="lyUrl" placeholder="tiles/s2_kho_rgb/{z}/{x}/{y}.png" style="flex:1"></div>
@@ -110,8 +110,8 @@ const CLS = [
   [7,'OTH','Other land','#bdb8ad']];
 const TARGET = {B:200, C:50};            // mục tiêu tối thiểu mỗi lớp
 const BLOCK = 5000, TEST_PCT = 20;        // phải khớp với script GEE
-const VI = ['Đô thị', 'Nông nghiệp', 'Cây công nghiệp', 'Rừng', 'Cây bụi - cỏ', 'Mặt nước', 'Đất khác'];
-const AREA_HA = [3720, 164318, 14250, 410510, 357209, 4337, 785];   // runs/2026-12-20_nong_nghiep/area_by_class.csv (v7)
+const VI = ['Đô thị', 'Nông nghiệp', 'Cây công nghiệp', 'Rừng', 'Cây bụi - cỏ', 'Mặt nước', 'Đất khác', 'Hỗn giao'];
+const AREA_HA = [3116, 136542, 4935, 382783, 372905, 4130, 533, 50184];   // runs/2026-12-20_v8_hon_giao/area_by_class.csv (v8)
 const KEY = 'db2026_samples_v1', KEY_LY = 'db2026_layers_v1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -380,7 +380,7 @@ function setMode(v) { view = v; document.body.classList.toggle('view', v);
   for (const l of [sampLy, draftLy]) v ? l.remove() : l.addTo(map);
   render(); drawGrid(); }
 $('modeBtns').onclick = e => { const m = e.target.dataset.mode; if (m) setMode(m === 'view'); };
-$('legend').innerHTML = CLS.map(([id, , , c]) => `<div class="lg"><i style="background:${c}"></i><span style="flex:1">${VI[id - 1]}</span><span>${AREA_HA[id - 1].toLocaleString('vi')}</span></div>`).join('');
+$('legend').innerHTML = [...CLS, [8, 'MIX', 'Mixed', '#7a8b3a']].map(([id, , , c]) => `<div class="lg"><i style="background:${c}"></i><span style="flex:1">${VI[id - 1]}</span><span>${AREA_HA[id - 1].toLocaleString('vi')}</span></div>`).join('');
 paintCls(); setTool('point'); setMode(location.hash !== '#chon-mau'); renderLayers(); render(); drawGrid(); mouse();
 // lớp ảnh và ranh giới đi kèm repo (GitHub Pages); thiếu tệp thì bỏ qua
 fetch('layers.json').then(r => r.ok ? r.json() : []).then(list => {
