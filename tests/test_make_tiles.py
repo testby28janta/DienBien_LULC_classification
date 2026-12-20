@@ -27,7 +27,7 @@ def _stack(path, nodata=-32768):
                 transform=from_origin(300000, 2440000, 20, 20), nodata=nodata)
     with rasterio.open(path, "w", **prof) as d:
         d.write(data)
-        d.descriptions = ("B4_dry", "B3_dry", "B2_dry")
+        d.descriptions = ("B04_med", "B03_med", "B02_med")
     return data
 
 
@@ -35,7 +35,7 @@ def test_byte_raster_by_band_name(tmp_path):
     src = tmp_path / "stack.tif"
     data = _stack(src)
     out = tmp_path / "rgb.tif"
-    make_byte_raster(src, out, ["B4_dry", "B3_dry", "B2_dry"], 0, 2500, classmap=False)
+    make_byte_raster(src, out, ["B04_med", "B03_med", "B02_med"], 0, 2500, classmap=False)
     with rasterio.open(out) as r:
         b = r.read()
     assert b.dtype == np.uint8 and b.shape == (3, 600, 600)
@@ -47,7 +47,7 @@ def test_byte_raster_by_band_name(tmp_path):
 
 def test_classmap_keeps_codes_and_palette(tmp_path):
     src = tmp_path / "cls.tif"
-    cls = (np.arange(100 * 100).reshape(1, 100, 100) % 10).astype("uint8")
+    cls = (np.arange(100 * 100).reshape(1, 100, 100) % 8).astype("uint8")
     with rasterio.open(src, "w", driver="GTiff", width=100, height=100, count=1, dtype="uint8", crs="EPSG:32648",
                        transform=from_origin(300000, 2440000, 20, 20), nodata=0) as d:
         d.write(cls)
@@ -55,7 +55,7 @@ def test_classmap_keeps_codes_and_palette(tmp_path):
     make_byte_raster(src, out, None, 0, 1, classmap=True)
     with rasterio.open(out) as r:
         assert (r.read() == cls).all()
-        assert r.colormap(1)[4][:3] == (170, 255, 50)
+        assert r.colormap(1)[4][:3] == (46, 125, 50)                # rừng và cây bụi
 
 
 def test_update_layers_replaces_same_name(tmp_path):

@@ -1,13 +1,13 @@
 """Cắt tiles XYZ từ tệp chồng đặc trưng (hoặc bản đồ phân loại) để đưa lên GitHub Pages.
 
-Ảnh gốc (L1C, GRD, tệp chồng int16) KHÔNG lên GitHub; chỉ tiles hiển thị 8 bit lên docs/tiles.
+Ảnh gốc (S2 L2A, S1 RTC từ Kaggle, tệp chồng int16) KHÔNG lên GitHub; chỉ tiles hiển thị 8 bit lên docs/tiles.
 
 Ví dụ (OSGeo4W Shell hoặc môi trường có GDAL >= 3.6):
     python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif ^
-        --bands B4_dry,B3_dry,B2_dry --range 0 2500 --name s2_kho_mau_that
+        --bands B04_med,B03_med,B02_med --range 0 2500 --name s2_mau_that
     python local/make_tiles.py --src D:/dienbien/dienbien_features_2026.tif ^
-        --bands VV_wet,VH_wet,VHVV_wet --range -2500 0 --name s1_mua_mua
-    python local/make_tiles.py --src D:/dienbien/lulc_2026_20m.tif --classmap --name lulc_2026
+        --bands VV_asc_med,VH_asc_med,VHVV_asc_med --range -2500 0 --name s1_asc
+    python local/make_tiles.py --src D:/dienbien/lulc_obia_2026.tif --classmap --name lulc_2026
 """
 from __future__ import annotations
 
@@ -28,9 +28,10 @@ log = logging.getLogger("make_tiles")
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 LAYER_WARN_MB = 150   # một lớp lớn hơn mức này nên giảm mức phóng
 SITE_LIMIT_MB = 900   # GitHub Pages giới hạn trang 1 GB; chừa chỗ cho mã và dữ liệu
-# Màu 9 lớp theo Phụ lục V TT 08/2024 (lớp 6 đổi sang xám lục để thấy trên nền); 0 = không dữ liệu
-PALETTE = {1: (255, 252, 130), 2: (255, 240, 180), 3: (255, 210, 160), 4: (170, 255, 50), 5: (180, 255, 180),
-           6: (200, 210, 160), 7: (180, 255, 255), 8: (255, 160, 255), 9: (230, 230, 200)}
+# Màu lớp, phải khớp PALETTE trong obia.py / retrain.py, docs/index.html và gee/; 0 = không dữ liệu
+# 8-10 là lớp rừng con của retrain.py (núi đá, tre nứa và hỗn giao, rừng trồng)
+PALETTE = {1: (192, 38, 45), 2: (242, 226, 102), 3: (224, 138, 30), 4: (46, 125, 50), 5: (163, 207, 110),
+           6: (59, 130, 196), 7: (189, 184, 173), 8: (122, 139, 58), 9: (38, 166, 154), 10: (142, 91, 181)}
 
 
 def stretch_to_byte(arr: np.ndarray, lo: float, hi: float, valid: np.ndarray) -> np.ndarray:
@@ -70,7 +71,8 @@ def make_byte_raster(src_path: Path, out: Path, bands: list[str] | None, lo: flo
         prof.pop("photometric", None)
         with rasterio.open(out, "w", **prof) as dst:
             for _, win in src.block_windows(1):
-                data = src.read(idx, window=win, masked=True)
+                a = src.read(idx, window=win)
+                data = np.ma.masked_array(a, a == src.nodata if src.nodata is not None else False)  # read(masked=True) chậm ~10 lần
                 valid = ~np.ma.getmaskarray(data).any(axis=0)
                 if classmap:
                     vals = np.where(valid, data[0].filled(0), 0)
@@ -112,7 +114,7 @@ def main() -> None:
     ap.add_argument("--bands", help="3 kênh R,G,B theo tên mô tả kênh hoặc số")
     ap.add_argument("--range", nargs=2, type=float, metavar=("LO", "HI"), help="khoảng kéo giãn theo đơn vị lưu trong tệp")
     ap.add_argument("--classmap", action="store_true", help="bản đồ phân loại: nội suy gần nhất, PNG không mất dữ liệu")
-    ap.add_argument("--zoom", default="8-13", help="13 tương ứng khoảng 18 m mỗi điểm ảnh ở vĩ độ Điện Biên")
+    ap.add_argument("--zoom", default="8-13", help="13 ≈ 18 m, 14 ≈ 9 m mỗi điểm ảnh ở vĩ độ Điện Biên; ảnh 10 m nên dùng 8-14 cho vùng đô thị, xem dung lượng báo ra")
     ap.add_argument("--processes", type=int, default=4)
     ap.add_argument("--docs", type=Path, default=DOCS)
     a = ap.parse_args()

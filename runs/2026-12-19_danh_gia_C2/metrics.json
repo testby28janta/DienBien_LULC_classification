@@ -1,0 +1,214 @@
+{
+  "n_objects": 873059,
+  "n_train_objects": 7194,
+  "n_test_objects": 1929,
+  "train_by_class": {
+    "1": 165,
+    "2": 2146,
+    "3": 13,
+    "4": 2387,
+    "5": 2322,
+    "6": 91,
+    "7": 70
+  },
+  "cv_macro_f1_mean": 0.8598243030419518,
+  "cv_macro_f1_sd": 0.057632622968646165,
+  "cv_folds": 5,
+  "importance_top20": [
+    [
+      "NDRE_dry_mean",
+      0.0577
+    ],
+    [
+      "NDVI_dry_mean",
+      0.0428
+    ],
+    [
+      "NDRE_med_mean",
+      0.0289
+    ],
+    [
+      "NDBI_dry_mean",
+      0.0284
+    ],
+    [
+      "NDVI_med_mean",
+      0.0283
+    ],
+    [
+      "B12_dry_mean",
+      0.0233
+    ],
+    [
+      "MNDWI_dry_mean",
+      0.0233
+    ],
+    [
+      "BSI_dry_mean",
+      0.023
+    ],
+    [
+      "B11_dry_mean",
+      0.0208
+    ],
+    [
+      "BSI_dry_parent_mean",
+      0.019
+    ],
+    [
+      "B8A_dry_mean",
+      0.0189
+    ],
+    [
+      "B06_dry_mean",
+      0.0185
+    ],
+    [
+      "MNDWI_dry_parent_mean",
+      0.0179
+    ],
+    [
+      "B12_med_mean",
+      0.0173
+    ],
+    [
+      "NDRE_dry_parent_mean",
+      0.0172
+    ],
+    [
+      "BSI_med_mean",
+      0.0163
+    ],
+    [
+      "B08_dry_mean",
+      0.0156
+    ],
+    [
+      "NDRE_med_parent_mean",
+      0.0153
+    ],
+    [
+      "B07_dry_mean",
+      0.0151
+    ],
+    [
+      "B04_dry_mean",
+      0.015
+    ]
+  ],
+  "a_labels_dropped_by_class": {
+    "1": 0,
+    "2": 209,
+    "3": 0,
+    "4": 20,
+    "5": 86,
+    "6": 11,
+    "7": 0
+  },
+  "params": {
+    "obj_ha": 1.0,
+    "parent_factor": 4,
+    "compactness": 0.5,
+    "ctx_radius_m": 300.0,
+    "tile": 2048,
+    "trees": 300,
+    "seed": 42,
+    "seg_bands": [
+      "B04_med",
+      "B08_med",
+      "B11_med",
+      "NDVI_med",
+      "VV_asc_med",
+      "VH_asc_med"
+    ],
+    "excluded_bands": [
+      "VV_desc_med",
+      "VH_desc_med",
+      "VHVV_desc_med",
+      "VV_desc_p10",
+      "VH_desc_p10",
+      "VV_desc_p90",
+      "VH_desc_p90"
+    ],
+    "purity_a": 0.8,
+    "purity_b": 0.7,
+    "a_min_agree": 0.3
+  },
+  "note": "Chỉ số trên khối kiểm tra là mức khớp với nhãn lô rừng và mẫu B, chưa phải độ chính xác bản đồ (dùng mẫu C + olofsson.py).",
+  "test_macro_f1": 0.913549958303007,
+  "test_oa": 0.8797304302747537,
+  "test_confusion": [
+    [
+      43,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      498,
+      0,
+      1,
+      142,
+      1,
+      2
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      588,
+      5,
+      0,
+      0
+    ],
+    [
+      0,
+      60,
+      0,
+      15,
+      517,
+      0,
+      0
+    ],
+    [
+      0,
+      4,
+      0,
+      0,
+      0,
+      26,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      25
+    ]
+  ],
+  "map_area_ha_by_class": {
+    "1": 4273.73,
+    "2": 339488.94,
+    "3": 860.48,
+    "4": 381213.75,
+    "5": 165939.74,
+    "6": 4629.07,
+    "7": 1358.86
+  }
+}
