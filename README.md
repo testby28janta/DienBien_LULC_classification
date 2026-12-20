@@ -2,7 +2,7 @@
 
 Bản đồ 7 lớp, 10 m (bản cuối v5, 20/12/2026: OA 0,660 ± 0,038 trên mẫu tham khảo do Claude gán), từ Sentinel-2 L2A và Sentinel-1 RTC (hai hướng bay) của bộ ảnh Kaggle KVNC, phân loại có giám sát dựa trên đối tượng địa lý (GEOBIA: phân đoạn SLIC có tối ưu tham số, đặc trưng đối tượng hai cấp, Random Forest trên đối tượng, đặc trưng ngữ cảnh lấy từ ảnh); độ chính xác và diện tích hiệu chỉnh theo Olofsson et al. (2014). Nguồn bổ trợ chỉ dùng dữ liệu Việt Nam (lô rừng 2024 gồm loài cây trồng, ranh 45 xã, phường); không dùng sản phẩm phân loại toàn cầu. Ảnh nền Esri chỉ để nhìn khi gán mẫu. Đây là bản đồ lớp phủ, không quy đổi sang mã loại đất pháp lý.
 
-**Công cụ chọn mẫu trên web:** https://testby28janta.github.io/DienBien_LULC_classification/
+**Bản đồ và công cụ chọn mẫu trên web:** https://testby28janta.github.io/DienBien_LULC_classification/ (mặc định chỉ xem; bấm "Chọn mẫu" hoặc mở đuôi `#chon-mau` để vẽ mẫu)
 
 ## Hệ thống lớp
 
@@ -80,7 +80,7 @@ Giới hạn thời gian: S2 mùa mưa chỉ có 22/9 đến 28/11/2026; khoản
 
 ## Cách dùng
 
-1. Chọn mẫu: mở trang web ở trên. Mẫu lưu trong trình duyệt đang dùng; sau mỗi buổi bấm Xuất GeoJSON và đưa tệp vào `data/samples/`.
+1. Chọn mẫu: mở trang web ở trên, bấm "Chọn mẫu". Mẫu lưu trong trình duyệt đang dùng; sau mỗi buổi bấm Xuất GeoJSON và đưa tệp vào `data/samples/`.
 2. Ảnh: tải hai bộ Kaggle `hanhtmnguyen/kvnc-sentinel-1-asc26-2026` và `hanhtmnguyen/kvnc-satellite-imagery-clean-2026` (khoảng 21 GB) về ổ máy, dựng tệp chồng theo hợp đồng kênh.
    ```
    python local/build_stack.py --s2 D:/kvnc/sentinel_2 --s1-asc D:/kvnc/sentinel_1_asc26 --s1-desc D:/kvnc/sentinel_1 --dem D:/dem/aw3d30_v32_dienbien.tif --aoi D:/dienbien/rung_2024/ranh_tinh_dienbien_2025.geojson --out D:/dienbien/dienbien_features_2026.tif

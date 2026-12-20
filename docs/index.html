@@ -31,23 +31,30 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{padding:3px 4px
 details{background:var(--panel);border-radius:6px;padding:6px 8px;margin-top:8px}summary{cursor:pointer;font-weight:600}
 code{font-size:12px;overflow-wrap:anywhere}
 #map{height:100%;cursor:crosshair}
+body.view .edit{display:none}body:not(.view) .viewonly{display:none}body.view #map{cursor:grab}
+.lg{display:flex;gap:6px;align-items:center;font-size:12.5px;margin:2px 0}.lg i{width:14px;height:14px;border:1px solid #0004;flex:none}
 #status{position:absolute;z-index:999;right:10px;bottom:22px;background:var(--bg);color:var(--ink);padding:4px 8px;border-radius:6px;font-size:12.5px;box-shadow:0 1px 4px #0004}
 </style>
 </head>
-<body>
+<body class="view">
 <aside>
-<h1>Chọn mẫu lớp phủ · Điện Biên 2026</h1>
-<div class="mute">Mẫu B huấn luyện, mẫu C đánh giá mù. Tự lưu trong trình duyệt này.</div>
+<h1>Lớp phủ Điện Biên 2026</h1>
+<div class="row" id="modeBtns"><button data-mode="view" class="on">Chỉ xem</button><button data-mode="edit">Chọn mẫu</button></div>
+<div class="mute viewonly" style="margin-top:4px">Chế độ chỉ xem: xem bản đồ và ảnh nền, không tạo hay sửa mẫu.</div>
+<div class="mute edit" style="margin-top:4px">Mẫu B huấn luyện, mẫu C đánh giá mù. Tự lưu trong trình duyệt này.</div>
 
 <h2>Lớp ảnh nền</h2>
 <div id="layers"></div>
-<details><summary>Thêm lớp ảnh của bạn (XYZ tiles)</summary>
+<div class="viewonly"><h2>Chú giải (bản đồ v5, diện tích ha)</h2><div id="legend"></div>
+<div class="mute" style="margin-top:4px">Sentinel-1/2 năm 2026, phân loại GEOBIA. OA 0,660 ± 0,038 trên mẫu C2 do Claude gán (số tham khảo). Chưa có lớp: 230 ha.</div></div>
+<details class="edit"><summary>Thêm lớp ảnh của bạn (XYZ tiles)</summary>
 <div class="row" style="margin-top:6px"><input id="lyName" placeholder="Tên, vd S2 mùa khô RGB" style="flex:1"></div>
 <div class="row" style="margin-top:4px"><input id="lyUrl" placeholder="tiles/s2_kho_rgb/{z}/{x}/{y}.png" style="flex:1"></div>
 <div class="row" style="margin-top:4px"><label><input type="checkbox" id="lyTms"> TMS (gdal2tiles không --xyz)</label><label><input type="checkbox" id="lyIsMap"> Là bản đồ phân loại</label></div>
 <button id="lyAdd" style="margin-top:4px">Thêm lớp</button>
 </details>
 
+<div class="edit">
 <h2>Ranh giới và mẫu có sẵn</h2>
 <div class="row"><label>Ranh tỉnh/xã (GeoJSON) <input type="file" id="fBound" accept=".geojson,.json"></label></div>
 <div class="row" style="margin-top:4px"><label>Nhập mẫu (GeoJSON hoặc CSV từ GEE) <input type="file" id="fSamples" accept=".geojson,.json,.csv"></label></div>
@@ -88,6 +95,7 @@ code{font-size:12px;overflow-wrap:anywhere}
 <li>Cắt tiles bằng <code>local/make_tiles.py</code> (WebP, mức phóng 8 đến 13, tự thêm vào <code>layers.json</code>). Nên làm tổ hợp màu thật, giả màu (NIR, SWIR1, Red), mùa mưa và Sentinel-1 (VV, VH, VH−VV).</li>
 <li>Ảnh Esri chỉ để tham khảo độ phân giải cao; ngày chụp không phải 2026, luôn kiểm tra lại trên tổ hợp 2026.</li>
 </ol></details>
+</div>
 </aside>
 <div id="map"><div id="status"></div></div>
 
@@ -102,6 +110,8 @@ const CLS = [
   [7,'OTH','Other land','#bdb8ad']];
 const TARGET = {B:200, C:50};            // mục tiêu tối thiểu mỗi lớp
 const BLOCK = 5000, TEST_PCT = 20;        // phải khớp với script GEE
+const VI = ['Đô thị', 'Nông nghiệp', 'Cây công nghiệp', 'Rừng', 'Cây bụi - cỏ', 'Mặt nước', 'Đất khác'];
+const AREA_HA = [4530, 335049, 10892, 407225, 191498, 4570, 1365];   // runs/2026-12-19_ra_soat/area_by_class.csv (v5)
 const KEY = 'db2026_samples_v1', KEY_LY = 'db2026_layers_v1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -116,7 +126,7 @@ const areaHa = ll => { const p = ll.map(([a, b]) => toUTM(a, b)); let s = 0;
 // ---------- trạng thái ----------
 let S = {feats: [], seq: 1};
 try { const t = JSON.parse(localStorage.getItem(KEY)); if (t && t.feats) S = t; } catch (e) {}
-let cls = 1, set = 'B', tool = 'point', sel = null, draft = [], undoStack = [], blindIdx = 0;
+let view = true, cls = 1, set = 'B', tool = 'point', sel = null, draft = [], undoStack = [], blindIdx = 0;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const snap = () => { undoStack.push(JSON.stringify(S)); if (undoStack.length > 50) undoStack.shift(); };
 
@@ -134,7 +144,7 @@ function renderLayers() {
     if (!live[i]) live[i] = L.tileLayer(l.url, {tms: l.tms, maxZoom: 19, minNativeZoom: l.minz ?? 0, maxNativeZoom: l.maxz ?? 13, bounds: l.bounds, opacity: l.op ?? 1, zIndex: 10 + i});
     rows.push(`<div class="row"><label style="flex:1"><input type="checkbox" data-ly="${i}" ${l.on ? 'checked' : ''}> ${esc(l.name)}${l.isMap ? ' <span class="mute">(bản đồ)</span>' : ''}</label>
       <input type="range" min="0" max="1" step="0.1" value="${l.op ?? 1}" data-op="${i}" style="width:70px" aria-label="Độ mờ">
-      <button data-del="${i}" aria-label="Xóa lớp">×</button></div>`);
+      <button class="edit" data-del="${i}" aria-label="Xóa lớp">×</button></div>`);
     const show = l.on && !(l.isMap && set === 'C');   // đánh giá mù: ẩn mọi lớp bản đồ phân loại
     show ? live[i].addTo(map) : live[i].remove();
   });
@@ -160,7 +170,7 @@ $('fBound').onchange = async e => { const f = e.target.files[0]; if (!f) return;
 // lưới khối 5 km trong khung nhìn
 const gridLy = L.layerGroup().addTo(map);
 function drawGrid() {
-  gridLy.clearLayers(); if (!$('showGrid').checked || map.getZoom() < 10) return;
+  gridLy.clearLayers(); if (view || !$('showGrid').checked || map.getZoom() < 10) return;
   const b = map.getBounds(); const [x0, y0] = toUTM(b.getSouth(), b.getWest()), [x1, y1] = toUTM(b.getNorth(), b.getEast());
   for (let bx = Math.floor(Math.min(x0, x1) / BLOCK); bx <= Math.max(x0, x1) / BLOCK; bx++)
     for (let by = Math.floor(Math.min(y0, y1) / BLOCK); by <= Math.max(y0, y1) / BLOCK; by++) {
@@ -198,7 +208,7 @@ function addFeat(type, ll) {
   S.feats.push(f); $('note').value = ''; sel = f.id; render();
 }
 map.on('click', e => {
-  if (set === 'C') return;                            // tập C chỉ gán nhãn cho điểm có sẵn
+  if (view || set === 'C') return;                            // tập C chỉ gán nhãn cho điểm có sẵn
   if (tool === 'point') addFeat('point', [[e.latlng.lat, e.latlng.lng]]);
   if (tool === 'poly') { draft.push([e.latlng.lat, e.latlng.lng]); drawDraft(); }
   if (tool === 'select') { sel = null; render(); }
@@ -206,7 +216,7 @@ map.on('click', e => {
 map.on('dblclick', () => finishPoly());
 function drawDraft() { draftLy.clearLayers(); if (draft.length) L.polyline(draft, {color: color(cls), weight: 2, dashArray: '4 4'}).addTo(draftLy);
   draft.forEach(p => L.circleMarker(p, {radius: 3, color: '#ff4a1c'}).addTo(draftLy)); }
-function finishPoly() { if (tool !== 'poly') return;
+function finishPoly() { if (view || tool !== 'poly') return;
   const pts = draft.filter((p, i) => !i || Math.abs(p[0] - draft[i - 1][0]) + Math.abs(p[1] - draft[i - 1][1]) > 1e-9);  // nhấp đúp sinh đỉnh trùng
   if (pts.length >= 3) addFeat('poly', pts); draft = []; drawDraft(); }
 
@@ -351,7 +361,7 @@ $('setBtns').onclick = e => { const s = e.target.dataset.set; if (!s) return; se
   document.querySelectorAll('#setBtns button').forEach(b => b.classList.toggle('on', b.dataset.set === s)); setTool(tool); renderLayers(); render(); };
 $('undo').onclick = () => { const t = undoStack.pop(); if (t) { S = JSON.parse(t); sel = null; render(); } };
 document.addEventListener('keydown', e => {
-  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (view || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   if (e.key >= '1' && e.key <= String(CLS.length)) setClass(+e.key);
   else if (e.key === 'p') setTool('point'); else if (e.key === 'g') setTool('poly'); else if (e.key === 's') setTool('select');
   else if (e.key === 'Enter') finishPoly(); else if (e.key === 'Escape') { draft = []; drawDraft(); }
@@ -361,9 +371,17 @@ document.addEventListener('keydown', e => {
 });
 let ft; function flash(m) { $('status').textContent = m; clearTimeout(ft); ft = setTimeout(mouse, 3000); }
 function mouse(e) { const ll = e?.latlng || map.getCenter(); const b = blockOf(ll.lat, ll.lng);
-  $('status').textContent = `${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)} · khối ${b.id} (${b.hash < TEST_PCT ? 'kiểm tra' : 'huấn luyện'})`; }
+  $('status').textContent = `${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}` + (view ? '' : ` · khối ${b.id} (${b.hash < TEST_PCT ? 'kiểm tra' : 'huấn luyện'})`); }
 map.on('mousemove', mouse);
-paintCls(); setTool('point'); renderLayers(); render(); drawGrid(); mouse();
+// chế độ chỉ xem (mặc định): ẩn công cụ, mẫu và lưới; bản đồ không nhận thao tác vẽ
+function setMode(v) { view = v; document.body.classList.toggle('view', v);
+  document.querySelectorAll('#modeBtns button').forEach(b => b.classList.toggle('on', (b.dataset.mode === 'view') === v));
+  draft = []; drawDraft(); sel = null;
+  for (const l of [sampLy, draftLy]) v ? l.remove() : l.addTo(map);
+  render(); drawGrid(); }
+$('modeBtns').onclick = e => { const m = e.target.dataset.mode; if (m) setMode(m === 'view'); };
+$('legend').innerHTML = CLS.map(([id, , , c]) => `<div class="lg"><i style="background:${c}"></i><span style="flex:1">${VI[id - 1]}</span><span>${AREA_HA[id - 1].toLocaleString('vi')}</span></div>`).join('');
+paintCls(); setTool('point'); setMode(location.hash !== '#chon-mau'); renderLayers(); render(); drawGrid(); mouse();
 // lớp ảnh và ranh giới đi kèm repo (GitHub Pages); thiếu tệp thì bỏ qua
 fetch('layers.json').then(r => r.ok ? r.json() : []).then(list => {
   let n = 0;
